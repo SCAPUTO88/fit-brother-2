@@ -1319,21 +1319,9 @@ func TestSecurityBaselinePostgresIntegration(t *testing.T) {
 		})
 		require.Equal(t, http.StatusCreated, wExecTpl.Code, wExecTpl.Body.String())
 		var tplCreated struct {
-			ID             string `json:"id"`
-			DraftStructure struct {
-				Sessions []struct {
-					ID        string `json:"id"`
-					Exercises []struct {
-						ID string `json:"id"`
-					} `json:"exercises"`
-				} `json:"sessions"`
-			} `json:"draft_structure"`
+			ID string `json:"id"`
 		}
 		require.NoError(t, json.Unmarshal(wExecTpl.Body.Bytes(), &tplCreated))
-		require.Len(t, tplCreated.DraftStructure.Sessions, 1)
-		require.Len(t, tplCreated.DraftStructure.Sessions[0].Exercises, 1)
-		sessID := tplCreated.DraftStructure.Sessions[0].ID
-		exID := tplCreated.DraftStructure.Sessions[0].Exercises[0].ID
 
 		wAssignExec := doJSONRequest(t, router, http.MethodPost, "/v1/workout-templates/"+tplCreated.ID+"/assign", trainerAToken, map[string]any{
 			"student_id": execStud.ID,
@@ -1355,8 +1343,13 @@ func TestSecurityBaselinePostgresIntegration(t *testing.T) {
 			StudentID        string `json:"student_id"`
 			SuggestedWorkout *struct {
 				AssignmentID  string `json:"assignment_id"`
+				SessionID     string `json:"session_id"`
 				SessionTitle  string `json:"session_title"`
 				ExactDayMatch bool   `json:"exact_day_match"`
+				Exercises     []struct {
+					ID   string `json:"id"`
+					Name string `json:"name"`
+				} `json:"exercises"`
 			} `json:"suggested_workout"`
 		}
 		require.NoError(t, json.Unmarshal(wStudToday.Body.Bytes(), &todayOut))
@@ -1365,6 +1358,9 @@ func TestSecurityBaselinePostgresIntegration(t *testing.T) {
 		assert.Equal(t, assignExec.ID, todayOut.SuggestedWorkout.AssignmentID)
 		assert.Equal(t, "Treino A do Dia", todayOut.SuggestedWorkout.SessionTitle)
 		assert.True(t, todayOut.SuggestedWorkout.ExactDayMatch)
+		require.Len(t, todayOut.SuggestedWorkout.Exercises, 1)
+		sessID := todayOut.SuggestedWorkout.SessionID
+		exID := todayOut.SuggestedWorkout.Exercises[0].ID
 
 		// 13.2 Registro de execução idempotente (201 na criação, 200 no replay sem duplicar)
 		idemKey := uuid.NewString()
