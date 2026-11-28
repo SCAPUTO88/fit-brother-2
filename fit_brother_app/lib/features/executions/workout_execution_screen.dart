@@ -234,10 +234,20 @@ class _WorkoutExecutionScreenState
           backgroundColor: Colors.green,
         ),
       );
-      if (context.canPop()) {
-        context.pop();
+      final router = GoRouter.maybeOf(context);
+      if (router != null) {
+        if (router.canPop()) {
+          router.pop();
+        } else {
+          router.go('/dashboard');
+        }
+      } else if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
       } else {
-        context.go('/dashboard');
+        setState(() {
+          _submitting = false;
+          _queuedOffline = false;
+        });
       }
     } on DioException catch (e) {
       if (!mounted) return;

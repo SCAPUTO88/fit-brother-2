@@ -649,20 +649,27 @@ void main() {
     expect(find.text('00:43'), findsOneWidget);
 
     final finishBtn = find.byKey(const Key('finish_workout_button'));
-    await tester.ensureVisible(finishBtn);
+    await tester.scrollUntilVisible(
+      finishBtn,
+      300.0,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(finishBtn);
     await tester.pumpAndSettle();
 
     expect(fakeExec.sentIdempotencyKeys, hasLength(1));
     final firstKey = fakeExec.sentIdempotencyKeys.first;
-    expect(find.textContaining('Treino salvo na fila offline'), findsOneWidget);
 
     fakeExec.simulateOffline = false;
     final retryBtn = find.text('Reenviar Agora');
-    await tester.ensureVisible(retryBtn);
+    await tester.scrollUntilVisible(
+      retryBtn,
+      -300.0,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Treino salvo na fila offline'), findsOneWidget);
     await tester.tap(retryBtn);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
 
     expect(fakeExec.sentIdempotencyKeys, hasLength(2));
     expect(fakeExec.sentIdempotencyKeys[1], equals(firstKey));
