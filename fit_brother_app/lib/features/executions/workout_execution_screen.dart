@@ -12,12 +12,11 @@ import 'executions_provider.dart';
 class _EditableSetRow {
   final TextEditingController loadCtrl;
   final TextEditingController repsCtrl;
-  bool completed;
+  bool completed = false;
 
   _EditableSetRow({
     required String initialLoad,
     required String initialReps,
-    this.completed = false,
   })  : loadCtrl = TextEditingController(text: initialLoad),
         repsCtrl = TextEditingController(text: initialReps);
 

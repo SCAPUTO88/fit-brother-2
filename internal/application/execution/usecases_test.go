@@ -18,9 +18,8 @@ import (
 )
 
 type fakeExecRepo struct {
-	byID   map[uuid.UUID]*domainExec.ExecutedWorkoutSession
-	byKey  map[string]*domainExec.ExecutedWorkoutSession
-	audits []string
+	byID  map[uuid.UUID]*domainExec.ExecutedWorkoutSession
+	byKey map[string]*domainExec.ExecutedWorkoutSession
 }
 
 func newFakeExecRepo() *fakeExecRepo {

@@ -1367,7 +1367,7 @@ func TestSecurityBaselinePostgresIntegration(t *testing.T) {
 		assert.True(t, todayOut.SuggestedWorkout.ExactDayMatch)
 
 		// 13.2 Registro de execução idempotente (201 na criação, 200 no replay sem duplicar)
-		idemKey := "exec-phase6-idempotency-key-0001"
+		idemKey := uuid.NewString()
 		started := time.Now().UTC().Add(-35 * time.Minute)
 		finished := time.Now().UTC()
 		execPayload := map[string]any{
@@ -1448,7 +1448,7 @@ func TestSecurityBaselinePostgresIntegration(t *testing.T) {
 		otherStudToken, _ := loginAndGetTokens(t, router, "aluno.orgb@fit.test", "OrgBPass!2026")
 		wOtherSubmit := doJSONRequest(t, router, http.MethodPost, "/v1/student/executions", otherStudToken, map[string]any{
 			"assignment_id":          assignExec.ID,
-			"client_idempotency_key": "evil-other-student-key-1234",
+			"client_idempotency_key": uuid.NewString(),
 			"day_index":              todayWeekday,
 		})
 		assert.Equal(t, http.StatusForbidden, wOtherSubmit.Code)
