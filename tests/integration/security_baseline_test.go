@@ -125,6 +125,7 @@ func applyMigrations(t *testing.T, db *sqlx.DB) {
 	t.Helper()
 	_, err := db.Exec(`
 		DROP TABLE IF EXISTS
+			workout_feedback, set_logs, executed_workout_sessions,
 			workout_assignments, workout_versions, workout_templates,
 			exercise_media, exercise_catalog, equipments, muscle_groups,
 			audit_events, privacy_requests, consent_records, user_mfa,
@@ -1270,5 +1271,204 @@ func TestSecurityBaselinePostgresIntegration(t *testing.T) {
 		otherStudToken, _ := loginAndGetTokens(t, router, "aluno.orgb@fit.test", "OrgBPass!2026")
 		wOtherStudAssign := doJSONRequest(t, router, http.MethodGet, "/v1/workout-assignments/"+assignOut.ID, otherStudToken, nil)
 		assert.Equal(t, http.StatusForbidden, wOtherStudAssign.Code)
+	})
+
+	// 13. Fase 6 — Experiência do Aluno (Treino do Dia, Execução Idempotente, Séries, Feedback e Anti-BOLA)
+	t.Run("Fase 6 - Experiencia do Aluno Execucao Idempotente Series Feedback e Anti-BOLA", func(t *testing.T) {
+		wStudExecCreate := doJSONRequest(t, router, http.MethodPost, "/v1/students", trainerAToken, map[string]string{
+			"email":     "exec.aluno@fit.test",
+			"full_name": "Aluno Execucao Org A",
+			"password":  "ExecPass!2026",
+		})
+		require.Equal(t, http.StatusCreated, wStudExecCreate.Code, wStudExecCreate.Body.String())
+		var execStud struct {
+			ID string `json:"id"`
+		}
+		require.NoError(t, json.Unmarshal(wStudExecCreate.Body.Bytes(), &execStud))
+		execStudToken, _ := loginAndGetTokens(t, router, "exec.aluno@fit.test", "ExecPass!2026")
+
+		wSearchCat := doJSONRequest(t, router, http.MethodGet, "/v1/catalog/exercises?q=Supino+Reto", trainerAToken, nil)
+		require.Equal(t, http.StatusOK, wSearchCat.Code)
+		var catOut struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		}
+		require.NoError(t, json.Unmarshal(wSearchCat.Body.Bytes(), &catOut))
+		require.NotEmpty(t, catOut.Items)
+		supinoID := catOut.Items[0].ID
+
+		todayWeekday := int(time.Now().UTC().Weekday())
+		wExecTpl := doJSONRequest(t, router, http.MethodPost, "/v1/workout-templates", trainerAToken, map[string]any{
+			"title": "Treino Execucao Diaria",
+			"goal":  "Hipertrofia",
+			"sessions": []map[string]any{
+				{
+					"title":       "Treino A do Dia",
+					"day_of_week": todayWeekday,
+					"exercises": []map[string]any{
+						{
+							"catalog_exercise_id": supinoID,
+							"sets":                3,
+							"reps":                "10",
+							"rest_seconds":        60,
+						},
+					},
+				},
+			},
+		})
+		require.Equal(t, http.StatusCreated, wExecTpl.Code, wExecTpl.Body.String())
+		var tplCreated struct {
+			ID             string `json:"id"`
+			DraftStructure struct {
+				Sessions []struct {
+					ID        string `json:"id"`
+					Exercises []struct {
+						ID string `json:"id"`
+					} `json:"exercises"`
+				} `json:"sessions"`
+			} `json:"draft_structure"`
+		}
+		require.NoError(t, json.Unmarshal(wExecTpl.Body.Bytes(), &tplCreated))
+		require.Len(t, tplCreated.DraftStructure.Sessions, 1)
+		require.Len(t, tplCreated.DraftStructure.Sessions[0].Exercises, 1)
+		sessID := tplCreated.DraftStructure.Sessions[0].ID
+		exID := tplCreated.DraftStructure.Sessions[0].Exercises[0].ID
+
+		wAssignExec := doJSONRequest(t, router, http.MethodPost, "/v1/workout-templates/"+tplCreated.ID+"/assign", trainerAToken, map[string]any{
+			"student_id": execStud.ID,
+			"notes":      "Execucao Fase 6",
+		})
+		require.Equal(t, http.StatusCreated, wAssignExec.Code, wAssignExec.Body.String())
+		var assignExec struct {
+			ID string `json:"id"`
+		}
+		require.NoError(t, json.Unmarshal(wAssignExec.Body.Bytes(), &assignExec))
+
+		// 13.1 Trainer não acessa /v1/student/today; aluno ativo enxerga sugestão do dia
+		wTrainerToday := doJSONRequest(t, router, http.MethodGet, "/v1/student/today", trainerAToken, nil)
+		assert.Equal(t, http.StatusForbidden, wTrainerToday.Code)
+
+		wStudToday := doJSONRequest(t, router, http.MethodGet, "/v1/student/today", execStudToken, nil)
+		require.Equal(t, http.StatusOK, wStudToday.Code, wStudToday.Body.String())
+		var todayOut struct {
+			StudentID        string `json:"student_id"`
+			SuggestedWorkout *struct {
+				AssignmentID  string `json:"assignment_id"`
+				SessionTitle  string `json:"session_title"`
+				ExactDayMatch bool   `json:"exact_day_match"`
+			} `json:"suggested_workout"`
+		}
+		require.NoError(t, json.Unmarshal(wStudToday.Body.Bytes(), &todayOut))
+		assert.Equal(t, execStud.ID, todayOut.StudentID)
+		require.NotNil(t, todayOut.SuggestedWorkout)
+		assert.Equal(t, assignExec.ID, todayOut.SuggestedWorkout.AssignmentID)
+		assert.Equal(t, "Treino A do Dia", todayOut.SuggestedWorkout.SessionTitle)
+		assert.True(t, todayOut.SuggestedWorkout.ExactDayMatch)
+
+		// 13.2 Registro de execução idempotente (201 na criação, 200 no replay sem duplicar)
+		idemKey := "exec-phase6-idempotency-key-0001"
+		started := time.Now().UTC().Add(-35 * time.Minute)
+		finished := time.Now().UTC()
+		execPayload := map[string]any{
+			"assignment_id":          assignExec.ID,
+			"client_idempotency_key": idemKey,
+			"session_id":             sessID,
+			"session_title":          "Treino A do Dia",
+			"day_index":              todayWeekday,
+			"started_at":             started.Format(time.RFC3339),
+			"finished_at":            finished.Format(time.RFC3339),
+			"rpe":                    8,
+			"notes":                  "Boa cadência",
+			"set_logs": []map[string]any{
+				{
+					"exercise_id": exID,
+					"set_number":  1,
+					"reps_done":   10,
+					"load_kg":     60,
+					"completed":   true,
+				},
+				{
+					"exercise_id": exID,
+					"set_number":  2,
+					"reps_done":   8,
+					"load_kg":     65,
+					"completed":   true,
+				},
+			},
+			"feedback": map[string]any{
+				"difficulty_rating": 4,
+				"comment":           "Carga adequada",
+			},
+		}
+
+		wExec1 := doJSONRequest(t, router, http.MethodPost, "/v1/student/executions", execStudToken, execPayload)
+		require.Equal(t, http.StatusCreated, wExec1.Code, wExec1.Body.String())
+		var recOut1 struct {
+			IdempotentReplay bool `json:"idempotent_replay"`
+			Execution        struct {
+				ID            string  `json:"id"`
+				TotalVolumeKg float64 `json:"total_volume_kg"`
+			} `json:"execution"`
+		}
+		require.NoError(t, json.Unmarshal(wExec1.Body.Bytes(), &recOut1))
+		assert.False(t, recOut1.IdempotentReplay)
+		assert.InDelta(t, 1120.0, recOut1.Execution.TotalVolumeKg, 0.01)
+
+		// Retry com a mesma client_idempotency_key retorna 200 idempotent_replay=true sem duplicar linhas
+		wExec2 := doJSONRequest(t, router, http.MethodPost, "/v1/student/executions", execStudToken, execPayload)
+		require.Equal(t, http.StatusOK, wExec2.Code, wExec2.Body.String())
+		var recOut2 struct {
+			IdempotentReplay bool `json:"idempotent_replay"`
+			Execution        struct {
+				ID string `json:"id"`
+			} `json:"execution"`
+		}
+		require.NoError(t, json.Unmarshal(wExec2.Body.Bytes(), &recOut2))
+		assert.True(t, recOut2.IdempotentReplay)
+		assert.Equal(t, recOut1.Execution.ID, recOut2.Execution.ID)
+
+		var execCount int
+		require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM executed_workout_sessions WHERE client_idempotency_key = $1`, idemKey).Scan(&execCount))
+		assert.Equal(t, 1, execCount)
+
+		var setCount int
+		require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM set_logs WHERE executed_session_id = $1`, recOut1.Execution.ID).Scan(&setCount))
+		assert.Equal(t, 2, setCount)
+
+		// 13.3 Atualização de feedback pós-treino
+		wFeedback := doJSONRequest(t, router, http.MethodPost, "/v1/student/executions/"+recOut1.Execution.ID+"/feedback", execStudToken, map[string]any{
+			"difficulty_rating": 5,
+			"comment":           "Última série bem exigente",
+		})
+		require.Equal(t, http.StatusOK, wFeedback.Code, wFeedback.Body.String())
+		assert.Contains(t, wFeedback.Body.String(), `"difficulty_rating":5`)
+
+		// 13.4 Anti-BOLA: outro aluno e vínculo ENDED bloqueados; Treinador A lê histórico do aluno; Treinador B bloqueado
+		otherStudToken, _ := loginAndGetTokens(t, router, "aluno.orgb@fit.test", "OrgBPass!2026")
+		wOtherSubmit := doJSONRequest(t, router, http.MethodPost, "/v1/student/executions", otherStudToken, map[string]any{
+			"assignment_id":          assignExec.ID,
+			"client_idempotency_key": "evil-other-student-key-1234",
+			"day_index":              todayWeekday,
+		})
+		assert.Equal(t, http.StatusForbidden, wOtherSubmit.Code)
+
+		wOtherRead := doJSONRequest(t, router, http.MethodGet, "/v1/student/executions/"+recOut1.Execution.ID, otherStudToken, nil)
+		assert.Equal(t, http.StatusForbidden, wOtherRead.Code)
+
+		noCPFToken, _ := loginAndGetTokens(t, router, "nocpf@fit.test", "NoCPFPass!2026")
+		wEndedRead := doJSONRequest(t, router, http.MethodGet, "/v1/student/executions/"+recOut1.Execution.ID, noCPFToken, nil)
+		assert.Equal(t, http.StatusForbidden, wEndedRead.Code)
+
+		wTrainerAList := doJSONRequest(t, router, http.MethodGet, "/v1/student/executions?student_id="+execStud.ID, trainerAToken, nil)
+		require.Equal(t, http.StatusOK, wTrainerAList.Code, wTrainerAList.Body.String())
+		assert.Contains(t, wTrainerAList.Body.String(), recOut1.Execution.ID)
+		assert.Contains(t, wTrainerAList.Body.String(), "Última série bem exigente")
+
+		wTrainerBList := doJSONRequest(t, router, http.MethodGet, "/v1/student/executions?student_id="+execStud.ID, trainerBToken, nil)
+		assert.Equal(t, http.StatusForbidden, wTrainerBList.Code)
+
+		wTrainerBGet := doJSONRequest(t, router, http.MethodGet, "/v1/student/executions/"+recOut1.Execution.ID, trainerBToken, nil)
+		assert.Equal(t, http.StatusForbidden, wTrainerBGet.Code)
 	})
 }

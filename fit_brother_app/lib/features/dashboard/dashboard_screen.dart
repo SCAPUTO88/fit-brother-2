@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../auth/auth_provider.dart';
+import '../executions/student_shell_screen.dart';
 import '../students/students_provider.dart';
 
 class DashboardScreen extends ConsumerWidget {
@@ -12,6 +13,9 @@ class DashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
     final isStudent = authState.role == 'STUDENT';
+    if (isStudent) {
+      return const StudentShellScreen();
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7FA),

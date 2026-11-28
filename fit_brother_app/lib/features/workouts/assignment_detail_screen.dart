@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../auth/auth_provider.dart';
 import 'workout_media_dialog.dart';
 import 'workouts_provider.dart';
 
@@ -11,6 +13,7 @@ class AssignmentDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isStudent = ref.watch(authProvider.select((s) => s.role)) == 'STUDENT';
     final detailAsync = ref.watch(workoutAssignmentDetailProvider(assignmentId));
 
     return Scaffold(
@@ -85,6 +88,22 @@ class AssignmentDetailScreen extends ConsumerWidget {
                       if (a.notes.isNotEmpty) ...[
                         const SizedBox(height: 6),
                         Text(a.notes, style: const TextStyle(color: Colors.black54)),
+                      ],
+                      if (isStudent && a.status == 'ACTIVE') ...[
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 46,
+                          child: ElevatedButton.icon(
+                            onPressed: () =>
+                                context.push('/workout-assignments/${a.id}/execute'),
+                            icon: const Icon(Icons.play_arrow),
+                            label: const Text(
+                              'Iniciar Treino',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
                       ],
                     ],
                   ),
