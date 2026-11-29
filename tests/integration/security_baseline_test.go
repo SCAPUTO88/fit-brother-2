@@ -1470,9 +1470,7 @@ func TestSecurityBaselinePostgresIntegration(t *testing.T) {
 	})
 
 	t.Run("14. Fase 7 - Avaliacoes Flexiveis Evolucao PRs Painel do Trainer e Anti-BOLA", func(t *testing.T) {
-		trainerAToken, _ := loginAndGetTokens(t, router, "trainera@fit.test", "TrainerPass!2026")
-		trainerBToken, _ := loginAndGetTokens(t, router, "trainerb@fit.test", "TrainerBPass!2026")
-		execStudToken, _ := loginAndGetTokens(t, router, "aluno.exec@fit.test", "ExecPass!2026")
+		execStudToken, _ := loginAndGetTokens(t, router, "exec.aluno@fit.test", "ExecPass!2026")
 		otherStudToken, _ := loginAndGetTokens(t, router, "aluno.orgb@fit.test", "OrgBPass!2026")
 		noCPFToken, _ := loginAndGetTokens(t, router, "nocpf@fit.test", "NoCPFPass!2026")
 

@@ -1,7 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/api/dio_client.dart';
 import '../auth/auth_provider.dart';
 
 class BodyMeasurementItem {
@@ -517,7 +516,7 @@ class DioAssessmentService implements AssessmentService {
 }
 
 final assessmentServiceProvider = Provider<AssessmentService>((ref) {
-  return DioAssessmentService(ref.watch(dioClientProvider));
+  return DioAssessmentService(ref.watch(dioClientProvider).dio);
 });
 
 final trainerDashboardProvider =
