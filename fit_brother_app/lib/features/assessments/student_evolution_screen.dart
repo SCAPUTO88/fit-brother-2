@@ -443,40 +443,16 @@ class _StudentEvolutionScreenState
   }
 
   Future<void> _openQuickWeightDialog(BuildContext context) async {
-    final ctrl = TextEditingController();
-    final saved = await showDialog<bool>(
+    final weight = await showDialog<double>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Registrar Peso'),
-        content: TextField(
-          key: const Key('quick_weight_input'),
-          controller: ctrl,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Peso (kg)',
-            hintText: 'Ex.: 78.4',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Salvar'),
-          ),
-        ],
-      ),
+      builder: (_) => const _QuickWeightDialog(),
     );
-    final raw = double.tryParse(ctrl.text.trim().replaceAll(',', '.'));
-    ctrl.dispose();
-    if (saved == true && raw != null && raw > 0) {
+    if (weight != null && weight > 0) {
       await ref.read(assessmentServiceProvider).recordWeight(
             studentId: _effectiveStudentId,
-            weightKg: raw,
+            weightKg: weight,
           );
+      if (!mounted) return;
       ref.invalidate(studentEvolutionProvider(_effectiveStudentId));
       ref.invalidate(trainerDashboardProvider);
     }
@@ -486,225 +462,315 @@ class _StudentEvolutionScreenState
     BuildContext context,
     bool isStudent,
   ) async {
-    String method = isStudent ? 'SELF_REPORT' : 'GENERAL';
-    final weightCtrl = TextEditingController();
-    final heightCtrl = TextEditingController();
-    final fatCtrl = TextEditingController();
-    final leanCtrl = TextEditingController();
-    final notesCtrl = TextEditingController();
-    final siteControllers = <String, TextEditingController>{
-      'waist': TextEditingController(),
-      'chest': TextEditingController(),
-      'hip': TextEditingController(),
-      'arm_r': TextEditingController(),
-      'thigh_r': TextEditingController(),
-    };
-
-    String? errorMsg;
-
-    final saved = await showDialog<bool>(
+    final result = await showDialog<_AssessmentFormResult>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => AlertDialog(
-          title: const Text('Nova Avaliação Física (Campos Opcionais)'),
-          content: SizedBox(
-            width: 460,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Preencha apenas as métricas disponíveis nesta avaliação.',
-                    style: TextStyle(fontSize: 12, color: Colors.black54),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: method,
-                    decoration: const InputDecoration(
-                      labelText: 'Método',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: _methodLabels.entries
-                        .map((e) => DropdownMenuItem(
-                              value: e.key,
-                              child: Text(e.value),
-                            ))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setModalState(() => method = v);
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: const Key('assess_weight_input'),
-                          controller: weightCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration(
-                            labelText: 'Peso (kg)',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          key: const Key('assess_height_input'),
-                          controller: heightCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration(
-                            labelText: 'Altura (cm)',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: const Key('assess_fat_input'),
-                          controller: fatCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration(
-                            labelText: '% Gordura',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          key: const Key('assess_lean_input'),
-                          controller: leanCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration(
-                            labelText: 'Massa Magra (kg)',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Circunferências (cm — opcionais)',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
-                  ...siteControllers.entries.map(
-                    (entry) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: TextField(
-                        key: Key('assess_site_${entry.key}_input'),
-                        controller: entry.value,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        decoration: InputDecoration(
-                          labelText:
-                              _measurementSiteLabels[entry.key] ?? entry.key,
-                          border: const OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ),
-                  TextField(
-                    key: const Key('assess_notes_input'),
-                    controller: notesCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Observações (criptografadas)',
-                      border: OutlineInputBorder(),
-                    ),
-                    maxLines: 2,
-                  ),
-                  if (errorMsg != null) ...[
-                    const SizedBox(height: 8),
-                    Text(errorMsg!,
-                        style: const TextStyle(color: Colors.red, fontSize: 12)),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar'),
-            ),
-            ElevatedButton(
-              key: const Key('save_assessment_button'),
-              onPressed: () {
-                final w = _parseOptionalDouble(weightCtrl.text);
-                final h = _parseOptionalDouble(heightCtrl.text);
-                final bf = _parseOptionalDouble(fatCtrl.text);
-                final lm = _parseOptionalDouble(leanCtrl.text);
-                final meas = <BodyMeasurementItem>[];
-                for (final entry in siteControllers.entries) {
-                  final v = _parseOptionalDouble(entry.value.text);
-                  if (v != null && v > 0) {
-                    meas.add(BodyMeasurementItem(site: entry.key, valueCm: v));
-                  }
-                }
-                if (w == null &&
-                    h == null &&
-                    bf == null &&
-                    lm == null &&
-                    meas.isEmpty) {
-                  setModalState(() {
-                    errorMsg =
-                        'Informe ao menos uma métrica ou medida corporal.';
-                  });
-                  return;
-                }
-                Navigator.pop(ctx, true);
-              },
-              child: const Text('Salvar Avaliação'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _AssessmentFormDialog(isStudent: isStudent),
     );
-
-    if (saved == true) {
-      final measurements = <BodyMeasurementItem>[];
-      for (final entry in siteControllers.entries) {
-        final v = _parseOptionalDouble(entry.value.text);
-        if (v != null && v > 0) {
-          measurements.add(BodyMeasurementItem(site: entry.key, valueCm: v));
-        }
-      }
+    if (result != null) {
       await ref.read(assessmentServiceProvider).createAssessment(
             studentId: _effectiveStudentId,
-            method: method,
-            weightKg: _parseOptionalDouble(weightCtrl.text),
-            heightCm: _parseOptionalDouble(heightCtrl.text),
-            bodyFatPct: _parseOptionalDouble(fatCtrl.text),
-            leanMassKg: _parseOptionalDouble(leanCtrl.text),
-            notes: notesCtrl.text.trim(),
-            measurements: measurements,
+            method: result.method,
+            weightKg: result.weightKg,
+            heightCm: result.heightCm,
+            bodyFatPct: result.bodyFatPct,
+            leanMassKg: result.leanMassKg,
+            notes: result.notes,
+            measurements: result.measurements,
           );
+      if (!mounted) return;
       ref.invalidate(studentEvolutionProvider(_effectiveStudentId));
       ref.invalidate(trainerDashboardProvider);
     }
+  }
+}
 
-    weightCtrl.dispose();
-    heightCtrl.dispose();
-    fatCtrl.dispose();
-    leanCtrl.dispose();
-    notesCtrl.dispose();
-    for (final c in siteControllers.values) {
+class _QuickWeightDialog extends StatefulWidget {
+  const _QuickWeightDialog();
+
+  @override
+  State<_QuickWeightDialog> createState() => _QuickWeightDialogState();
+}
+
+class _QuickWeightDialogState extends State<_QuickWeightDialog> {
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Registrar Peso'),
+      content: TextField(
+        key: const Key('quick_weight_input'),
+        controller: _ctrl,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: const InputDecoration(
+          labelText: 'Peso (kg)',
+          hintText: 'Ex.: 78.4',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        ElevatedButton(
+          onPressed: () {
+            final parsed = _parseOptionalDouble(_ctrl.text);
+            Navigator.pop(context, parsed);
+          },
+          child: const Text('Salvar'),
+        ),
+      ],
+    );
+  }
+}
+
+class _AssessmentFormResult {
+  final String method;
+  final double? weightKg;
+  final double? heightCm;
+  final double? bodyFatPct;
+  final double? leanMassKg;
+  final String notes;
+  final List<BodyMeasurementItem> measurements;
+
+  const _AssessmentFormResult({
+    required this.method,
+    this.weightKg,
+    this.heightCm,
+    this.bodyFatPct,
+    this.leanMassKg,
+    required this.notes,
+    required this.measurements,
+  });
+}
+
+class _AssessmentFormDialog extends StatefulWidget {
+  final bool isStudent;
+
+  const _AssessmentFormDialog({required this.isStudent});
+
+  @override
+  State<_AssessmentFormDialog> createState() => _AssessmentFormDialogState();
+}
+
+class _AssessmentFormDialogState extends State<_AssessmentFormDialog> {
+  late String _method;
+  final _weightCtrl = TextEditingController();
+  final _heightCtrl = TextEditingController();
+  final _fatCtrl = TextEditingController();
+  final _leanCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
+  final _siteControllers = <String, TextEditingController>{
+    'waist': TextEditingController(),
+    'chest': TextEditingController(),
+    'hip': TextEditingController(),
+    'arm_r': TextEditingController(),
+    'thigh_r': TextEditingController(),
+  };
+  String? _errorMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    _method = widget.isStudent ? 'SELF_REPORT' : 'GENERAL';
+  }
+
+  @override
+  void dispose() {
+    _weightCtrl.dispose();
+    _heightCtrl.dispose();
+    _fatCtrl.dispose();
+    _leanCtrl.dispose();
+    _notesCtrl.dispose();
+    for (final c in _siteControllers.values) {
       c.dispose();
     }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Nova Avaliação Física (Campos Opcionais)'),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Preencha apenas as métricas disponíveis nesta avaliação.',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _method,
+                decoration: const InputDecoration(
+                  labelText: 'Método',
+                  border: OutlineInputBorder(),
+                ),
+                items: _methodLabels.entries
+                    .map((e) => DropdownMenuItem(
+                          value: e.key,
+                          child: Text(e.value),
+                        ))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _method = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const Key('assess_weight_input'),
+                      controller: _weightCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Peso (kg)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      key: const Key('assess_height_input'),
+                      controller: _heightCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Altura (cm)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const Key('assess_fat_input'),
+                      controller: _fatCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: '% Gordura',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      key: const Key('assess_lean_input'),
+                      controller: _leanCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Massa Magra (kg)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Circunferências (cm — opcionais)',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              ..._siteControllers.entries.map(
+                (entry) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: TextField(
+                    key: Key('assess_site_${entry.key}_input'),
+                    controller: entry.value,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: _measurementSiteLabels[entry.key] ?? entry.key,
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+              ),
+              TextField(
+                key: const Key('assess_notes_input'),
+                controller: _notesCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Observações (criptografadas)',
+                  border: OutlineInputBorder(),
+                ),
+                maxLines: 2,
+              ),
+              if (_errorMsg != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _errorMsg!,
+                  style: const TextStyle(color: Colors.red, fontSize: 12),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        ElevatedButton(
+          key: const Key('save_assessment_button'),
+          onPressed: () {
+            final w = _parseOptionalDouble(_weightCtrl.text);
+            final h = _parseOptionalDouble(_heightCtrl.text);
+            final bf = _parseOptionalDouble(_fatCtrl.text);
+            final lm = _parseOptionalDouble(_leanCtrl.text);
+            final meas = <BodyMeasurementItem>[];
+            for (final entry in _siteControllers.entries) {
+              final v = _parseOptionalDouble(entry.value.text);
+              if (v != null && v > 0) {
+                meas.add(BodyMeasurementItem(site: entry.key, valueCm: v));
+              }
+            }
+            if (w == null && h == null && bf == null && lm == null && meas.isEmpty) {
+              setState(() {
+                _errorMsg = 'Informe ao menos uma métrica ou medida corporal.';
+              });
+              return;
+            }
+            Navigator.pop(
+              context,
+              _AssessmentFormResult(
+                method: _method,
+                weightKg: w,
+                heightCm: h,
+                bodyFatPct: bf,
+                leanMassKg: lm,
+                notes: _notesCtrl.text.trim(),
+                measurements: meas,
+              ),
+            );
+          },
+          child: const Text('Salvar Avaliação'),
+        ),
+      ],
+    );
   }
 }
 
