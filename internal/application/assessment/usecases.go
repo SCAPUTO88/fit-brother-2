@@ -235,7 +235,7 @@ func (u *UseCase) GetAssessment(
 		return &out, nil
 	}
 
-	if role != domainU.RoleTrainer && role != domainU.RoleAdmin {
+	if role != domainU.RoleTrainer {
 		return nil, fmt.Errorf("%w: perfil sem permissão", errs.ErrForbidden)
 	}
 
@@ -278,7 +278,7 @@ func (u *UseCase) DeleteAssessment(
 		if a.StudentID != stu.ID || a.AssessorUserID != requesterID || !slices.Contains(activeOrgIDs, a.OrganizationID) {
 			return fmt.Errorf("%w: você só pode excluir registros criados por você", errs.ErrForbidden)
 		}
-	} else if role == domainU.RoleTrainer || role == domainU.RoleAdmin {
+	} else if role == domainU.RoleTrainer {
 		hasRel, relErr := u.orgPort.HasActiveRelationship(ctx, requesterID, a.StudentID)
 		if relErr != nil {
 			return errors.New("falha ao validar vínculo com o aluno")
@@ -536,7 +536,7 @@ func (u *UseCase) GetTrainerDashboard(
 	requesterID uuid.UUID,
 	role string,
 ) (*TrainerDashboardOutput, error) {
-	if role != domainU.RoleTrainer && role != domainU.RoleAdmin {
+	if role != domainU.RoleTrainer {
 		return nil, fmt.Errorf("%w: apenas treinadores podem acessar o painel operacional", errs.ErrForbidden)
 	}
 
@@ -670,7 +670,7 @@ func (u *UseCase) authorizeStudentMutation(
 		return stu, activeOrgIDs[0], nil
 	}
 
-	if role != domainU.RoleTrainer && role != domainU.RoleAdmin {
+	if role != domainU.RoleTrainer {
 		return nil, uuid.Nil, fmt.Errorf("%w: perfil sem permissão", errs.ErrForbidden)
 	}
 
@@ -745,7 +745,7 @@ func (u *UseCase) authorizeStudentRead(
 		return stu, activeOrgIDs, nil
 	}
 
-	if role != domainU.RoleTrainer && role != domainU.RoleAdmin {
+	if role != domainU.RoleTrainer {
 		return nil, nil, fmt.Errorf("%w: perfil sem permissão", errs.ErrForbidden)
 	}
 
