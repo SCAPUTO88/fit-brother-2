@@ -11,6 +11,7 @@ import '../../features/catalog/create_catalog_exercise_screen.dart';
 import '../../features/catalog/exercise_catalog_screen.dart';
 import '../../features/catalog/exercise_detail_screen.dart';
 import '../../features/dashboard/dashboard_screen.dart';
+import '../../features/executions/workout_execution_screen.dart';
 import '../../features/privacy/privacy_center_screen.dart';
 import '../../features/students/create_student_screen.dart';
 import '../../features/workouts/assignment_detail_screen.dart';
@@ -143,6 +144,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/workout-assignments/:id',
         builder: (context, state) => AssignmentDetailScreen(
           assignmentId: state.pathParameters['id']!,
+        ),
+      ),
+      GoRoute(
+        path: '/workout-assignments/:id/execute',
+        builder: (context, state) => WorkoutExecutionScreen(
+          assignmentId: state.pathParameters['id']!,
+          initialSessionId: state.uri.queryParameters['sessionId'],
         ),
       ),
     ],

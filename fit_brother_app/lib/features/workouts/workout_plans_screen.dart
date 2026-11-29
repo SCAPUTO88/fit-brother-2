@@ -5,7 +5,9 @@ import '../auth/auth_provider.dart';
 import 'workouts_provider.dart';
 
 class WorkoutPlansScreen extends ConsumerWidget {
-  const WorkoutPlansScreen({super.key});
+  final bool embedded;
+
+  const WorkoutPlansScreen({super.key, this.embedded = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -14,29 +16,13 @@ class WorkoutPlansScreen extends ConsumerWidget {
     final plansAsync = ref.watch(workoutPlansProvider);
     final assignmentsAsync = ref.watch(workoutAssignmentsProvider);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
-      appBar: AppBar(
-        title: const Text('Planos de Treino', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 1,
-        actions: [
-          if (!isStudent)
-            TextButton.icon(
-              onPressed: () => context.push('/workout-builder'),
-              icon: const Icon(Icons.layers_outlined),
-              label: const Text('Workout Builder'),
-            ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(workoutAssignmentsProvider);
-          ref.invalidate(workoutPlansProvider);
-        },
-        child: ListView(
-          padding: const EdgeInsets.all(24),
+    final body = RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(workoutAssignmentsProvider);
+        ref.invalidate(workoutPlansProvider);
+      },
+      child: ListView(
+        padding: const EdgeInsets.all(24),
           children: [
             const Text(
               'Treinos Publicados (Versões)',
@@ -110,7 +96,14 @@ class WorkoutPlansScreen extends ConsumerWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: isStudent && a.status == 'ACTIVE'
+                            ? IconButton(
+                                tooltip: 'Executar treino',
+                                icon: const Icon(Icons.play_circle_fill, color: Colors.blue),
+                                onPressed: () =>
+                                    context.push('/workout-assignments/${a.id}/execute'),
+                              )
+                            : const Icon(Icons.chevron_right),
                         onTap: () => context.push('/workout-assignments/${a.id}'),
                       ),
                     );
@@ -193,7 +186,27 @@ class WorkoutPlansScreen extends ConsumerWidget {
             ),
           ],
         ),
+      );
+
+    if (embedded) return body;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F7FA),
+      appBar: AppBar(
+        title: const Text('Planos de Treino', style: TextStyle(fontWeight: FontWeight.bold)),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        elevation: 1,
+        actions: [
+          if (!isStudent)
+            TextButton.icon(
+              onPressed: () => context.push('/workout-builder'),
+              icon: const Icon(Icons.layers_outlined),
+              label: const Text('Workout Builder'),
+            ),
+        ],
       ),
+      body: body,
       floatingActionButton: isStudent
           ? null
           : FloatingActionButton.extended(

@@ -6,7 +6,9 @@ import '../auth/auth_provider.dart';
 import 'catalog_provider.dart';
 
 class ExerciseCatalogScreen extends ConsumerStatefulWidget {
-  const ExerciseCatalogScreen({super.key});
+  final bool embedded;
+
+  const ExerciseCatalogScreen({super.key, this.embedded = false});
 
   @override
   ConsumerState<ExerciseCatalogScreen> createState() =>
@@ -42,23 +44,8 @@ class _ExerciseCatalogScreenState extends ConsumerState<ExerciseCatalogScreen> {
     final filtersAsync = ref.watch(catalogFiltersProvider);
     final searchAsync = ref.watch(catalogSearchProvider(_query));
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
-      appBar: AppBar(
-        title: const Text('Biblioteca de Exercícios'),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 1,
-      ),
-      floatingActionButton: isTrainer
-          ? FloatingActionButton.extended(
-              onPressed: () => context.push('/catalog/create'),
-              icon: const Icon(Icons.add),
-              label: const Text('Novo Exercício'),
-            )
-          : null,
-      body: Padding(
-        padding: const EdgeInsets.all(16),
+    final body = Padding(
+      padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -131,7 +118,26 @@ class _ExerciseCatalogScreenState extends ConsumerState<ExerciseCatalogScreen> {
             ),
           ],
         ),
+      );
+
+    if (widget.embedded) return body;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F7FA),
+      appBar: AppBar(
+        title: const Text('Biblioteca de Exercícios'),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        elevation: 1,
       ),
+      floatingActionButton: isTrainer
+          ? FloatingActionButton.extended(
+              onPressed: () => context.push('/catalog/create'),
+              icon: const Icon(Icons.add),
+              label: const Text('Novo Exercício'),
+            )
+          : null,
+      body: body,
     );
   }
 

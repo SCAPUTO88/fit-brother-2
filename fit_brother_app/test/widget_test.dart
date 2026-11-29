@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,9 @@ import 'package:fit_brother_app/features/auth/login_screen.dart';
 import 'package:fit_brother_app/features/auth/password_reset_screen.dart';
 import 'package:fit_brother_app/features/catalog/catalog_provider.dart';
 import 'package:fit_brother_app/features/catalog/exercise_catalog_screen.dart';
+import 'package:fit_brother_app/features/executions/executions_provider.dart';
+import 'package:fit_brother_app/features/executions/student_shell_screen.dart';
+import 'package:fit_brother_app/features/executions/workout_execution_screen.dart';
 import 'package:fit_brother_app/features/students/create_student_screen.dart';
 import 'package:fit_brother_app/features/workouts/plan_detail_screen.dart';
 import 'package:fit_brother_app/features/workouts/workout_templates_screen.dart';
@@ -137,8 +141,28 @@ class _FakeWorkoutBuilderService implements WorkoutBuilderService {
   }
 
   @override
-  Future<WorkoutAssignmentDetail> getAssignment(String id) {
-    throw UnimplementedError();
+  Future<WorkoutAssignmentDetail> getAssignment(String id) async {
+    return WorkoutAssignmentDetail(
+      summary: _assignments.first,
+      sessions: const [
+        BuilderSessionItem(
+          id: 'sess-a',
+          title: 'Treino A - Peito e Tríceps',
+          dayOfWeek: 1,
+          exercises: [
+            BuilderExerciseItem(
+              id: 'ex-item-1',
+              catalogExerciseId: 'ex-1',
+              name: 'Supino Reto com Barra',
+              sets: 2,
+              reps: '10',
+              restSeconds: 45,
+              hasMedia: true,
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   @override
@@ -257,6 +281,120 @@ class _FakeCatalogService implements CatalogService {
   @override
   Future<SignedMediaResponse> getSignedMediaUrl(String exerciseId, String mediaId) {
     throw UnimplementedError();
+  }
+}
+
+class _FakeExecutionService implements ExecutionService {
+  bool simulateOffline = false;
+  final List<String> sentIdempotencyKeys = [];
+
+  @override
+  Future<StudentTodayData> getToday() async {
+    return const StudentTodayData(
+      studentId: 'stu-1',
+      todayWeekday: 1,
+      weeklyCompletedCount: 3,
+      suggestedWorkout: TodaySuggestion(
+        assignmentId: 'asgn-1',
+        assignmentTitle: 'Hipertrofia Base AB',
+        goal: 'Hipertrofia',
+        versionNumber: 1,
+        sessionId: 'sess-a',
+        sessionTitle: 'Treino A do Dia',
+        dayOfWeek: 1,
+        exactDayMatch: true,
+        exercises: [
+          TodayExerciseSummary(
+            id: 'ex-item-1',
+            name: 'Supino Reto com Barra',
+            sets: 3,
+            reps: '10',
+            restSeconds: 60,
+          ),
+        ],
+      ),
+      activeAssignments: [
+        TodayAssignmentSummary(
+          id: 'asgn-1',
+          templateTitle: 'Hipertrofia Base AB',
+          goal: 'Hipertrofia',
+          versionNumber: 1,
+          sessionCount: 2,
+          status: 'ACTIVE',
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<List<ExecutedSessionEntry>> listExecutions({
+    String? studentId,
+    int limit = 30,
+  }) async {
+    return const [
+      ExecutedSessionEntry(
+        id: 'exec-1',
+        assignmentId: 'asgn-1',
+        assignmentTitle: 'Hipertrofia Base AB',
+        versionNumber: 1,
+        clientIdempotencyKey: 'exec-key-hist-1',
+        sessionTitle: 'Treino A do Dia',
+        dayIndex: 1,
+        startedAt: '2026-04-01T10:00:00Z',
+        finishedAt: '2026-04-01T10:45:00Z',
+        rpe: 8,
+        totalVolumeKg: 1200,
+        completedSetsCount: 3,
+        feedback: WorkoutFeedbackEntry(
+          id: 'fb-1',
+          difficultyRating: 4,
+          comment: 'Ótimo treino',
+        ),
+      ),
+    ];
+  }
+
+  @override
+  Future<RecordExecutionResult> recordExecution(
+    RecordExecutionRequest req,
+  ) async {
+    sentIdempotencyKeys.add(req.clientIdempotencyKey);
+    if (simulateOffline) {
+      throw DioException.connectionError(
+        requestOptions: RequestOptions(path: '/student/executions'),
+        reason: 'offline',
+      );
+    }
+    return RecordExecutionResult(
+      idempotentReplay: sentIdempotencyKeys.length > 1,
+      execution: ExecutedSessionEntry(
+        id: 'exec-new',
+        assignmentId: req.assignmentId,
+        assignmentTitle: 'Hipertrofia Base AB',
+        versionNumber: 1,
+        clientIdempotencyKey: req.clientIdempotencyKey,
+        sessionTitle: req.sessionTitle,
+        dayIndex: req.dayIndex,
+        startedAt: req.startedAt.toIso8601String(),
+        finishedAt: req.finishedAt.toIso8601String(),
+        rpe: req.rpe,
+        totalVolumeKg: 600,
+        completedSetsCount: 2,
+      ),
+    );
+  }
+
+  @override
+  Future<WorkoutFeedbackEntry> submitFeedback(
+    String executionId, {
+    required int difficultyRating,
+    required String comment,
+  }) async {
+    return WorkoutFeedbackEntry(
+      id: 'fb-updated',
+      difficultyRating: difficultyRating,
+      comment: comment,
+    );
   }
 }
 
@@ -446,5 +584,94 @@ void main() {
     expect(fakeBuilder.lastLegacyExerciseId, equals('ex-legacy-1'));
     expect(find.text('URL assinada de vídeo gerada com segurança'), findsOneWidget);
     expect(find.text('https://storage.fitbrother.test/videos/signed-demo.mp4'), findsOneWidget);
+  });
+
+  testWidgets('StudentShellScreen renders 5 mobile-first tabs and today workout CTA', (WidgetTester tester) async {
+    final fakeExec = _FakeExecutionService();
+    final fakeBuilder = _FakeWorkoutBuilderService();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authProvider.overrideWith(
+            () => _TestAuthNotifier(const AuthState(isLoggedIn: true, role: 'STUDENT')),
+          ),
+          executionServiceProvider.overrideWithValue(fakeExec),
+          pendingExecutionStoreProvider.overrideWithValue(InMemoryPendingExecutionStore()),
+          workoutBuilderServiceProvider.overrideWithValue(fakeBuilder),
+          workoutPlansProvider.overrideWith((ref) async => const []),
+          catalogServiceProvider.overrideWithValue(_FakeCatalogService()),
+        ],
+        child: const MaterialApp(home: StudentShellScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hoje'), findsOneWidget);
+    expect(find.text('Treinos'), findsOneWidget);
+    expect(find.text('Histórico'), findsOneWidget);
+    expect(find.text('Biblioteca'), findsOneWidget);
+    expect(find.text('Perfil'), findsOneWidget);
+    expect(find.text('Treino A do Dia'), findsOneWidget);
+    expect(find.text('Iniciar Treino'), findsOneWidget);
+
+    await tester.tap(find.text('Histórico'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1200 kg'), findsOneWidget);
+  });
+
+  testWidgets('WorkoutExecutionScreen starts rest timer on set check and preserves idempotency key on offline retry', (WidgetTester tester) async {
+    final fakeExec = _FakeExecutionService()..simulateOffline = true;
+    final fakeBuilder = _FakeWorkoutBuilderService();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authProvider.overrideWith(
+            () => _TestAuthNotifier(const AuthState(isLoggedIn: true, role: 'STUDENT')),
+          ),
+          executionServiceProvider.overrideWithValue(fakeExec),
+          pendingExecutionStoreProvider.overrideWithValue(InMemoryPendingExecutionStore()),
+          workoutBuilderServiceProvider.overrideWithValue(fakeBuilder),
+        ],
+        child: const MaterialApp(
+          home: WorkoutExecutionScreen(assignmentId: 'asgn-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cronômetro de Descanso'), findsOneWidget);
+    expect(find.text('01:00'), findsOneWidget);
+
+    await tester.tap(find.text('Concluir').first);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('00:43'), findsOneWidget);
+
+    final finishBtn = find.byKey(const Key('finish_workout_button'));
+    await tester.scrollUntilVisible(
+      finishBtn,
+      300.0,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(finishBtn);
+    await tester.pumpAndSettle();
+
+    expect(fakeExec.sentIdempotencyKeys, hasLength(1));
+    final firstKey = fakeExec.sentIdempotencyKeys.first;
+
+    fakeExec.simulateOffline = false;
+    final retryBtn = find.text('Reenviar Agora');
+    await tester.scrollUntilVisible(
+      retryBtn,
+      -300.0,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Treino salvo na fila offline'), findsOneWidget);
+    await tester.tap(retryBtn);
+    await tester.pumpAndSettle();
+
+    expect(fakeExec.sentIdempotencyKeys, hasLength(2));
+    expect(fakeExec.sentIdempotencyKeys[1], equals(firstKey));
   });
 }
