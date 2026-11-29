@@ -6,16 +6,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fit_brother_app/core/router/app_router.dart';
+import 'package:fit_brother_app/features/assessments/assessments_provider.dart';
+import 'package:fit_brother_app/features/assessments/student_evolution_screen.dart';
 import 'package:fit_brother_app/features/auth/auth_provider.dart';
 import 'package:fit_brother_app/features/auth/invite_accept_screen.dart';
 import 'package:fit_brother_app/features/auth/login_screen.dart';
 import 'package:fit_brother_app/features/auth/password_reset_screen.dart';
 import 'package:fit_brother_app/features/catalog/catalog_provider.dart';
 import 'package:fit_brother_app/features/catalog/exercise_catalog_screen.dart';
+import 'package:fit_brother_app/features/dashboard/dashboard_screen.dart';
 import 'package:fit_brother_app/features/executions/executions_provider.dart';
 import 'package:fit_brother_app/features/executions/student_shell_screen.dart';
 import 'package:fit_brother_app/features/executions/workout_execution_screen.dart';
 import 'package:fit_brother_app/features/students/create_student_screen.dart';
+import 'package:fit_brother_app/features/students/students_provider.dart';
 import 'package:fit_brother_app/features/workouts/plan_detail_screen.dart';
 import 'package:fit_brother_app/features/workouts/workout_templates_screen.dart';
 import 'package:fit_brother_app/features/workouts/workouts_provider.dart';
@@ -674,4 +678,231 @@ void main() {
     expect(fakeExec.sentIdempotencyKeys, hasLength(2));
     expect(fakeExec.sentIdempotencyKeys[1], equals(firstKey));
   });
+
+  testWidgets('StudentEvolutionScreen displays non-diagnostic disclaimer, PRs, and creates flexible partial assessment', (WidgetTester tester) async {
+    final fakeAssess = _FakeAssessmentService();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authProvider.overrideWith(
+            () => _TestAuthNotifier(const AuthState(isLoggedIn: true, role: 'STUDENT')),
+          ),
+          assessmentServiceProvider.overrideWithValue(fakeAssess),
+        ],
+        child: const MaterialApp(
+          home: StudentEvolutionScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('não constituem diagnóstico clínico'),
+      findsOneWidget,
+    );
+    expect(find.text('Evolução de Peso'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Supino Reto'),
+      300.0,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Supino Reto'), findsOneWidget);
+    expect(find.textContaining('80.0 kg × 6 reps'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('new_assessment_fab')));
+    await tester.pumpAndSettle();
+
+    final waistField = find.byKey(const Key('assess_site_waist_input'));
+    await tester.ensureVisible(waistField);
+    await tester.enterText(waistField, '83.5');
+    await tester.tap(find.byKey(const Key('save_assessment_button')));
+    await tester.pumpAndSettle();
+
+    expect(fakeAssess.createdCount, equals(1));
+    expect(fakeAssess.lastCreatedMeasurements, hasLength(1));
+    expect(fakeAssess.lastCreatedMeasurements.first.site, equals('waist'));
+    expect(fakeAssess.lastCreatedWeight, isNull);
+  });
+
+  testWidgets('Trainer DashboardScreen displays operational KPIs and recent feedbacks', (WidgetTester tester) async {
+    final fakeAssess = _FakeAssessmentService();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authProvider.overrideWith(
+            () => _TestAuthNotifier(const AuthState(isLoggedIn: true, role: 'TRAINER')),
+          ),
+          assessmentServiceProvider.overrideWithValue(fakeAssess),
+          studentsProvider.overrideWith((ref) async => const []),
+        ],
+        child: const MaterialApp(
+          home: DashboardScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Painel do Personal Trainer'), findsOneWidget);
+    expect(find.text('Alunos Ativos (14d)'), findsOneWidget);
+    expect(find.text('1/2'), findsOneWidget);
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('Sem Treino Ativo'), findsOneWidget);
+    expect(find.textContaining('Treino pesado e ótimo!'), findsOneWidget);
+    expect(find.text('João Silva'), findsOneWidget);
+  });
+}
+
+class _FakeAssessmentService implements AssessmentService {
+  int createdCount = 0;
+  double? lastCreatedWeight;
+  List<BodyMeasurementItem> lastCreatedMeasurements = const [];
+
+  @override
+  Future<TrainerDashboardKPIs> getTrainerDashboard() async {
+    return const TrainerDashboardKPIs(
+      totalStudents: 2,
+      activeStudents14d: 1,
+      inactiveStudents14d: 1,
+      studentsWithoutWorkout: 1,
+      adherencePct7d: 50,
+      executionsLast7d: 3,
+      pendingAssessmentsCount: 1,
+      expiringWorkoutsCount: 0,
+      students: [
+        StudentOperationalStatus(
+          studentId: 'stu-1',
+          fullName: 'João Silva',
+          email: 'joao@fit.test',
+          hasActiveWorkout: true,
+          activeWorkouts: 1,
+          latestWeightKg: 79.4,
+          isActive14d: true,
+          assessmentPending: false,
+        ),
+        StudentOperationalStatus(
+          studentId: 'stu-2',
+          fullName: 'Maria Souza',
+          email: 'maria@fit.test',
+          hasActiveWorkout: false,
+          activeWorkouts: 0,
+          isActive14d: false,
+          assessmentPending: true,
+        ),
+      ],
+      recentFeedbacks: [
+        RecentFeedbackItem(
+          executionId: 'exec-1',
+          studentId: 'stu-1',
+          studentName: 'João Silva',
+          sessionTitle: 'Treino A',
+          difficultyRating: 4,
+          comment: 'Treino pesado e ótimo!',
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<StudentEvolutionData> getStudentEvolution({String? studentId}) async {
+    return const StudentEvolutionData(
+      studentId: 'stu-1',
+      disclaimer:
+          'Indicadores exclusivamente informativos para acompanhamento físico; não constituem diagnóstico clínico.',
+      summary: StudentEvolutionSummary(
+        latestWeightKg: 79.4,
+        weightDeltaKg: -1.1,
+        latestBMI: 24.5,
+        latestBodyFatPct: 15.8,
+        totalAssessments: 1,
+        sessionsLast8Weeks: 6,
+        totalVolumeLast8Weeks: 9800,
+      ),
+      weightSeries: [
+        WeightSeriesPoint(date: '2026-11-01', weightKg: 80.5),
+        WeightSeriesPoint(date: '2026-11-28', weightKg: 79.4),
+      ],
+      measurementSeries: [
+        MeasurementSiteSeries(
+          site: 'waist',
+          labelPT: 'Cintura',
+          points: [
+            MeasurementPoint(date: '2026-11-01', valueCm: 86.0),
+            MeasurementPoint(date: '2026-11-28', valueCm: 84.5),
+          ],
+        ),
+      ],
+      weeklyActivity: [
+        WeeklyEvolutionPoint(
+          weekStart: '2026-11-23',
+          sessionsCount: 3,
+          totalVolumeKg: 4200,
+          totalSets: 24,
+        ),
+      ],
+      personalRecords: [
+        ExercisePR(
+          exerciseName: 'Supino Reto',
+          maxLoadKg: 80,
+          repsAtMaxLoad: 6,
+          maxSetVolumeKg: 600,
+        ),
+      ],
+      assessments: [
+        AssessmentItem(
+          id: 'ass-1',
+          studentId: 'stu-1',
+          assessedOn: '2026-11-28',
+          method: 'TAPE_MEASURE',
+          weightKg: 79.4,
+          bmi: 24.5,
+          measurements: [
+            BodyMeasurementItem(
+              id: 'm-1',
+              site: 'waist',
+              labelPT: 'Cintura',
+              valueCm: 84.5,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<AssessmentItem> createAssessment({
+    String? studentId,
+    required String method,
+    String? assessedOn,
+    double? weightKg,
+    double? heightCm,
+    double? bodyFatPct,
+    double? leanMassKg,
+    String notes = '',
+    List<BodyMeasurementItem> measurements = const [],
+  }) async {
+    createdCount++;
+    lastCreatedWeight = weightKg;
+    lastCreatedMeasurements = measurements;
+    return AssessmentItem(
+      id: 'ass-new',
+      studentId: studentId ?? 'stu-1',
+      assessedOn: '2026-11-29',
+      method: method,
+      weightKg: weightKg,
+      heightCm: heightCm,
+      bodyFatPct: bodyFatPct,
+      leanMassKg: leanMassKg,
+      notes: notes,
+      measurements: measurements,
+    );
+  }
+
+  @override
+  Future<void> deleteAssessment(String assessmentId) async {}
+
+  @override
+  Future<void> recordWeight({String? studentId, required double weightKg}) async {}
 }

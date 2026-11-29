@@ -322,6 +322,26 @@ class _StudentTodayTab extends ConsumerWidget {
                         ),
                       ),
                     ),
+                  const SizedBox(height: 12),
+                  Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: Color(0xFFE4E9EF)),
+                    ),
+                    child: ListTile(
+                      leading: const Icon(Icons.show_chart, color: Colors.teal),
+                      title: const Text(
+                        'Minha Evolução & Avaliações',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: const Text(
+                        'Peso, medidas, volume semanal e recordes pessoais',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/evolution'),
+                    ),
+                  ),
                 ],
               );
             },
@@ -361,6 +381,14 @@ class _StudentProfileTab extends ConsumerWidget {
           elevation: 0,
           child: Column(
             children: [
+              ListTile(
+                leading: const Icon(Icons.show_chart, color: Colors.teal),
+                title: const Text('Avaliações e Evolução'),
+                subtitle: const Text('Peso, medidas, gráficos e PRs'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/evolution'),
+              ),
+              const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.privacy_tip_outlined),
                 title: const Text('Privacidade & LGPD'),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'executions_provider.dart';
 
@@ -18,6 +19,23 @@ class StudentHistoryScreen extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Card(
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: Color(0xFFE4E9EF)),
+            ),
+            child: ListTile(
+              leading: const Icon(Icons.show_chart, color: Colors.teal),
+              title: const Text(
+                'Ver Gráficos de Evolução e PRs',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/evolution'),
+            ),
+          ),
+          const SizedBox(height: 12),
           if (pending.isNotEmpty) ...[
             Card(
               elevation: 0,

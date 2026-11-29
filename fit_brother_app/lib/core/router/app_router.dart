@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/assessments/student_evolution_screen.dart';
 import '../../features/auth/auth_provider.dart';
 import '../../features/auth/invite_accept_screen.dart';
 import '../../features/auth/login_screen.dart';
@@ -81,6 +82,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/students/create',
         builder: (context, state) => const CreateStudentScreen(),
+      ),
+      GoRoute(
+        path: '/evolution',
+        builder: (context, state) => const StudentEvolutionScreen(),
+      ),
+      GoRoute(
+        path: '/students/:id/evolution',
+        builder: (context, state) => StudentEvolutionScreen(
+          studentId: state.pathParameters['id']!,
+          studentName: state.uri.queryParameters['name'],
+        ),
       ),
       GoRoute(
         path: '/catalog',
