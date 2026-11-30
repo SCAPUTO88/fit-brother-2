@@ -16,6 +16,7 @@ import (
 	"github.com/SCAPUTO88/fit-brother/internal/adapters/mailer"
 	"github.com/SCAPUTO88/fit-brother/internal/adapters/repository/postgres"
 	"github.com/SCAPUTO88/fit-brother/internal/adapters/storage"
+	appAssess "github.com/SCAPUTO88/fit-brother/internal/application/assessment"
 	"github.com/SCAPUTO88/fit-brother/internal/application/auth"
 	appCatalog "github.com/SCAPUTO88/fit-brother/internal/application/catalog"
 	appexec "github.com/SCAPUTO88/fit-brother/internal/application/execution"
@@ -89,6 +90,7 @@ func SetupRouterWithDeps(cfg *config.Config, db *sqlx.DB, deps RouterDeps) (*gin
 	privacyRepo := postgres.NewPrivacyRepository(db)
 	catalogRepo := postgres.NewCatalogRepository(db)
 	execRepo := postgres.NewExecutionRepository(db)
+	assessRepo := postgres.NewAssessmentRepository(db)
 
 	videoStorage, localStore, err := resolveVideoStorage(cfg, deps)
 	if err != nil {
@@ -146,6 +148,7 @@ func SetupRouterWithDeps(cfg *config.Config, db *sqlx.DB, deps RouterDeps) (*gin
 	privacyUC := appPrivacy.NewUseCase(privacyRepo, userRepo, userRepo, studentRepo, orgRepo, workoutRepo, txManager)
 	catalogUC := appCatalog.NewUseCase(catalogRepo, orgRepo, userRepo, privacyRepo, videoStorage, signedURLTTL)
 	execUC := appexec.NewUseCase(execRepo, builderRepo, studentRepo, orgRepo, privacyRepo, txManager)
+	assessUC := appAssess.NewUseCase(assessRepo, studentRepo, orgRepo, privacyRepo, txManager, aesEncryptor)
 
 	authHandler := handler.NewAuthHandler(loginUC, refreshUC, logoutUC, cfg.App.IsProduction(), cfg.JWT.RefreshTokenTTL).
 		WithPhase3(resetUC, mfaUC)
@@ -158,6 +161,7 @@ func SetupRouterWithDeps(cfg *config.Config, db *sqlx.DB, deps RouterDeps) (*gin
 	privacyHandler := handler.NewPrivacyHandler(privacyUC, cfg.App.IsProduction())
 	catalogHandler := handler.NewCatalogHandler(catalogUC)
 	execHandler := handler.NewExecutionHandler(execUC)
+	assessHandler := handler.NewAssessmentHandler(assessUC)
 
 	authLimiter := middleware.NewRateLimiter(cfg.RateLimit.AuthMaxRequests, cfg.RateLimit.AuthWindow, 5*time.Minute)
 	authMiddleware := middleware.RequireAuth(jwtSvc, userRepo)
@@ -184,6 +188,7 @@ func SetupRouterWithDeps(cfg *config.Config, db *sqlx.DB, deps RouterDeps) (*gin
 		privacyHandler.RegisterRoutes(v1, authMiddleware)
 		catalogHandler.RegisterRoutes(v1, authMiddleware)
 		execHandler.RegisterRoutes(v1, authMiddleware)
+		assessHandler.RegisterRoutes(v1, authMiddleware)
 
 		if localStore != nil {
 			localStorageHandler := handler.NewLocalStorageHandler(localStore)

@@ -125,6 +125,7 @@ func applyMigrations(t *testing.T, db *sqlx.DB) {
 	t.Helper()
 	_, err := db.Exec(`
 		DROP TABLE IF EXISTS
+			weight_entries, body_measurements, physical_assessments,
 			workout_feedback, set_logs, executed_workout_sessions,
 			workout_assignments, workout_versions, workout_templates,
 			exercise_media, exercise_catalog, equipments, muscle_groups,
@@ -1466,5 +1467,135 @@ func TestSecurityBaselinePostgresIntegration(t *testing.T) {
 
 		wTrainerBGet := doJSONRequest(t, router, http.MethodGet, "/v1/student/executions/"+recOut1.Execution.ID, trainerBToken, nil)
 		assert.Equal(t, http.StatusForbidden, wTrainerBGet.Code)
+	})
+
+	t.Run("14. Fase 7 - Avaliacoes Flexiveis Evolucao PRs Painel do Trainer e Anti-BOLA", func(t *testing.T) {
+		execStudToken, _ := loginAndGetTokens(t, router, "exec.aluno@fit.test", "ExecPass!2026")
+		otherStudToken, _ := loginAndGetTokens(t, router, "aluno.orgb@fit.test", "OrgBPass!2026")
+		noCPFToken, _ := loginAndGetTokens(t, router, "nocpf@fit.test", "NoCPFPass!2026")
+
+		wStudMe := doJSONRequest(t, router, http.MethodGet, "/v1/evolution/me", execStudToken, nil)
+		require.Equal(t, http.StatusOK, wStudMe.Code, wStudMe.Body.String())
+		var meInitial struct {
+			StudentID string `json:"student_id"`
+		}
+		require.NoError(t, json.Unmarshal(wStudMe.Body.Bytes(), &meInitial))
+		require.NotEmpty(t, meInitial.StudentID)
+
+		// 14.1 Avaliação vazia deve falhar com 400
+		wEmptyAssess := doJSONRequest(t, router, http.MethodPost, "/v1/students/"+meInitial.StudentID+"/assessments", trainerAToken, map[string]any{
+			"method": "TAPE_MEASURE",
+		})
+		assert.Equal(t, http.StatusBadRequest, wEmptyAssess.Code)
+
+		// 14.2 Avaliação parcial flexível (apenas cintura + % gordura + nota criptografada, sem altura) funciona
+		wAssess1 := doJSONRequest(t, router, http.MethodPost, "/v1/students/"+meInitial.StudentID+"/assessments", trainerAToken, map[string]any{
+			"assessed_on":  time.Now().UTC().AddDate(0, 0, -7).Format("2006-01-02"),
+			"method":       "TAPE_MEASURE",
+			"body_fat_pct": 16.4,
+			"notes":        "Sem dor lombar; medida inicial de cintura",
+			"measurements": []map[string]any{
+				{"site": "waist", "value_cm": 86.0},
+			},
+		})
+		require.Equal(t, http.StatusCreated, wAssess1.Code, wAssess1.Body.String())
+
+		// Verifica no banco que notes_encrypted não guarda texto puro
+		var rawNotesEnc string
+		require.NoError(t, db.QueryRow(`SELECT COALESCE(notes_encrypted, '') FROM physical_assessments WHERE student_id = $1 ORDER BY created_at DESC LIMIT 1`, meInitial.StudentID).Scan(&rawNotesEnc))
+		assert.NotEmpty(t, rawNotesEnc)
+		assert.NotContains(t, rawNotesEnc, "Sem dor lombar")
+
+		// 14.3 Segunda avaliação parcial (peso + altura) calcula IMC numérico e sincroniza weight_entries
+		wAssess2 := doJSONRequest(t, router, http.MethodPost, "/v1/students/"+meInitial.StudentID+"/assessments", trainerAToken, map[string]any{
+			"assessed_on": time.Now().UTC().Format("2006-01-02"),
+			"method":      "BIOIMPEDANCE",
+			"weight_kg":   80.0,
+			"height_cm":   180.0,
+			"measurements": []map[string]any{
+				{"site": "waist", "value_cm": 84.5},
+				{"site": "chest", "value_cm": 103.0},
+			},
+		})
+		require.Equal(t, http.StatusCreated, wAssess2.Code, wAssess2.Body.String())
+		assert.Contains(t, wAssess2.Body.String(), `"bmi":24.69`)
+
+		// Aluno registra pesagem rápida avulsa
+		wSelfWeight := doJSONRequest(t, router, http.MethodPost, "/v1/weight-entries", execStudToken, map[string]any{
+			"weight_kg":   79.4,
+			"recorded_at": time.Now().UTC().Add(1 * time.Second).Format(time.RFC3339),
+		})
+		require.Equal(t, http.StatusCreated, wSelfWeight.Code, wSelfWeight.Body.String())
+
+		// 14.4 Evolução completa consolida peso, composição, medidas, frequência/volume semanal, PRs e disclaimer não-clínico
+		wEvo := doJSONRequest(t, router, http.MethodGet, "/v1/evolution/me", execStudToken, nil)
+		require.Equal(t, http.StatusOK, wEvo.Code, wEvo.Body.String())
+		var evoOut struct {
+			Disclaimer string `json:"disclaimer"`
+			Summary    struct {
+				LatestWeightKg   *float64 `json:"latest_weight_kg"`
+				WeightDeltaKg    *float64 `json:"weight_delta_kg"`
+				LatestBMI        *float64 `json:"latest_bmi"`
+				TotalAssessments int      `json:"total_assessments"`
+			} `json:"summary"`
+			WeightSeries      []any `json:"weight_series"`
+			MeasurementSeries []struct {
+				Site string `json:"site"`
+			} `json:"measurement_series"`
+			WeeklyActivity  []any `json:"weekly_activity"`
+			PersonalRecords []struct {
+				ExerciseName string  `json:"exercise_name"`
+				MaxLoadKg    float64 `json:"max_load_kg"`
+			} `json:"personal_records"`
+		}
+		require.NoError(t, json.Unmarshal(wEvo.Body.Bytes(), &evoOut))
+		assert.Contains(t, evoOut.Disclaimer, "não constituem diagnóstico clínico")
+		assert.Equal(t, 2, evoOut.Summary.TotalAssessments)
+		require.NotNil(t, evoOut.Summary.LatestWeightKg)
+		assert.InDelta(t, 79.4, *evoOut.Summary.LatestWeightKg, 0.01)
+		require.NotNil(t, evoOut.Summary.WeightDeltaKg)
+		assert.InDelta(t, -0.6, *evoOut.Summary.WeightDeltaKg, 0.01)
+		assert.Len(t, evoOut.WeightSeries, 2)
+		assert.NotEmpty(t, evoOut.MeasurementSeries)
+		assert.NotEmpty(t, evoOut.WeeklyActivity)
+		require.NotEmpty(t, evoOut.PersonalRecords)
+		assert.InDelta(t, 65.0, evoOut.PersonalRecords[0].MaxLoadKg, 0.01)
+
+		// 14.5 Painel Operacional do Trainer A exibe KPIs reais e feedbacks; Aluno é bloqueado (403)
+		wStudDash := doJSONRequest(t, router, http.MethodGet, "/v1/dashboard/trainer", execStudToken, nil)
+		assert.Equal(t, http.StatusForbidden, wStudDash.Code)
+
+		wTrainerADash := doJSONRequest(t, router, http.MethodGet, "/v1/dashboard/trainer", trainerAToken, nil)
+		require.Equal(t, http.StatusOK, wTrainerADash.Code, wTrainerADash.Body.String())
+		var trainerDash struct {
+			TotalStudents     int `json:"total_students"`
+			ActiveStudents14d int `json:"active_students_14d"`
+			ExecutionsLast7d  int `json:"executions_last_7d"`
+			RecentFeedbacks   []struct {
+				StudentName string `json:"student_name"`
+				Comment     string `json:"comment"`
+			} `json:"recent_feedbacks"`
+		}
+		require.NoError(t, json.Unmarshal(wTrainerADash.Body.Bytes(), &trainerDash))
+		assert.GreaterOrEqual(t, trainerDash.TotalStudents, 1)
+		assert.GreaterOrEqual(t, trainerDash.ActiveStudents14d, 1)
+		assert.GreaterOrEqual(t, trainerDash.ExecutionsLast7d, 1)
+		assert.NotEmpty(t, trainerDash.RecentFeedbacks)
+		assert.NotContains(t, wTrainerADash.Body.String(), "Aluno Org B")
+
+		// 14.6 Anti-BOLA estrito: outro aluno, aluno ENDED e Treinador B bloqueados
+		wOtherEvo := doJSONRequest(t, router, http.MethodGet, "/v1/students/"+meInitial.StudentID+"/evolution", otherStudToken, nil)
+		assert.Equal(t, http.StatusForbidden, wOtherEvo.Code)
+
+		wEndedEvo := doJSONRequest(t, router, http.MethodGet, "/v1/students/"+meInitial.StudentID+"/evolution", noCPFToken, nil)
+		assert.Equal(t, http.StatusForbidden, wEndedEvo.Code)
+
+		wTrainerBEvo := doJSONRequest(t, router, http.MethodGet, "/v1/students/"+meInitial.StudentID+"/evolution", trainerBToken, nil)
+		assert.Equal(t, http.StatusForbidden, wTrainerBEvo.Code)
+
+		wTrainerBAssess := doJSONRequest(t, router, http.MethodPost, "/v1/students/"+meInitial.StudentID+"/assessments", trainerBToken, map[string]any{
+			"weight_kg": 77.0,
+		})
+		assert.Equal(t, http.StatusForbidden, wTrainerBAssess.Code)
 	})
 }
