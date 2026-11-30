@@ -40,32 +40,38 @@ class FitBrotherBrandLogo extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Fit Brother',
-              style: TextStyle(
-                color: textColor,
-                fontWeight: FontWeight.w800,
-                fontSize: compact ? 16 : 18,
-                letterSpacing: -0.3,
-              ),
-            ),
-            if (!compact)
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
               Text(
-                'PERFORMANCE STUDIO',
+                'Fit Brother',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: lightOnDark
-                      ? colors.accent
-                      : colors.accentText,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.0,
+                  color: textColor,
+                  fontWeight: FontWeight.w800,
+                  fontSize: compact ? 16 : 18,
+                  letterSpacing: -0.3,
                 ),
               ),
-          ],
+              if (!compact)
+                Text(
+                  'PERFORMANCE STUDIO',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: lightOnDark
+                        ? colors.accent
+                        : colors.accentText,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+            ],
+          ),
         ),
       ],
     );
@@ -413,18 +419,19 @@ class _TrainerDesktopSidebar extends ConsumerWidget {
     final mode = ref.watch(themeModeProvider);
     final isDark = mode == ThemeMode.dark;
 
-    return Container(
-      width: 260,
-      decoration: BoxDecoration(
-        color: colors.sidebarBackground,
-        border: Border(
-          right: BorderSide(
-            color: colors.sidebarForeground.withValues(alpha: 0.1),
+    return Material(
+      color: colors.sidebarBackground,
+      child: Container(
+        width: 268,
+        decoration: BoxDecoration(
+          border: Border(
+            right: BorderSide(
+              color: colors.sidebarForeground.withValues(alpha: 0.1),
+            ),
           ),
         ),
-      ),
-      child: SafeArea(
-        child: Column(
+        child: SafeArea(
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
@@ -561,6 +568,7 @@ class _TrainerDesktopSidebar extends ConsumerWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }

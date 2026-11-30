@@ -43,7 +43,7 @@ class DashboardScreen extends ConsumerWidget {
         ref.invalidate(studentsProvider);
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 88),
         children: [
           Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -91,7 +91,7 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           opDashAsync.when(
             loading: () => const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
@@ -100,7 +100,7 @@ class DashboardScreen extends ConsumerWidget {
             error: (_, _) => const SizedBox.shrink(),
             data: (kpi) => _buildOperationalOverview(context, kpi),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           Text(
             'Meus Alunos',
             style: TextStyle(
@@ -109,7 +109,7 @@ class DashboardScreen extends ConsumerWidget {
               color: colors.textPrimary,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           opDashAsync.when(
             loading: () => studentsAsync.when(
               loading: () => const Padding(
@@ -503,10 +503,10 @@ class _KPICard extends StatelessWidget {
     final colors = context.fitColors;
 
     return SizedBox(
-      width: 185,
+      width: 168,
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
