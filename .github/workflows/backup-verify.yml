@@ -60,16 +60,17 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
-      - name: Ensure PostgreSQL 16+ Client Tools
+      - name: Ensure PostgreSQL 16 Client Tools
         run: |
-          if ! command -v pg_dump >/dev/null 2>&1 || ! pg_dump --version | grep -qE ' (1[6-9]|[2-9][0-9])\.'; then
+          if [ ! -x /usr/lib/postgresql/16/bin/pg_dump ]; then
             sudo apt-get update -qq
             sudo apt-get install -y -qq curl ca-certificates gnupg postgresql-common
             sudo YES=1 /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
             sudo apt-get install -y -qq postgresql-client-16
           fi
-          pg_dump --version
-          pg_restore --version
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/pg_restore --version
 
       - name: Apply Migrations & Verify Guardrails
         env:
