@@ -125,3 +125,23 @@ Este arquivo registra os resultados executados ao longo das fases.
   5. **`Flutter (Analyze, Test & Web Build)` (`success`):** `flutter analyze --no-fatal-infos` (sem warnings/errors; `25` `info`s), `flutter test` (`14 tests passed`, incluindo widget tests de `StudentShellScreen` e `WorkoutExecutionScreen` validando timer de descanso, fila offline preservando `client_idempotency_key` e replay idempotente) e `flutter build web --release` (`✓ Built build/web`).
   6. **`Build (Go & Docker)` (`success`):** compilação estática de `./cmd/api` e build da imagem `docker/Dockerfile`.
 
+---
+
+## Fase 7 — Avaliações e Evolução (`feat/fase-7-avaliacoes-evolucao`, 2026-11-29)
+
+- **Ambiente de execução real:** GitHub Actions (`ubuntu-latest`) no repositório `SCAPUTO88/fit-brother-2` (PR `#7`, commit `6cdc4f9`, workflow run [`46316803869`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/46316803869)).
+- **Resultados verificados na esteira CI (`6/6` jobs aprovados):**
+  1. **`Lint (Go)` (`success`):** `golangci-lint` (`v1.64.8`) sem issues (`0`) e `gofmt -l .` limpo.
+  2. **`Security Scan (Go)` (`success`):** `govulncheck` (`v1.2.0`) com Go `1.26.11` sem vulnerabilidades exploráveis reportadas.
+  3. **`DevSecOps (Secrets, SAST, SCA & SBOM)` (`success`):**
+     - `Gitleaks` (`8.30.1`): `no leaks found` (~`1.62 MB` analisados).
+     - `Semgrep` (`1.186.0`): `0` findings (`0` blocking) em `271` targets (`80` regras executadas).
+     - `OSV-Scanner` (`2.7.1`): `70` pacotes Go (`go.mod`) e `118` pacotes Dart/Flutter (`fit_brother_app/pubspec.lock`) analisados sem vulnerabilidades acionáveis.
+     - `Trivy`: SBOM CycloneDX gerado e publicado como artefato `fit-brother-sbom-cdx` (`9634` bytes); Trivy FS (`CRITICAL,HIGH`) limpo em `go.mod` e `fit_brother_app/pubspec.lock`.
+  4. **`Test (Go + Postgres)` (`success`):**
+     - `go test -v -race -count=1 ./internal/...` aprovado em todos os `24` pacotes testáveis (incluindo `internal/domain/assessment` e `internal/application/assessment`).
+     - `go test -v -race -count=1 -timeout 3m -tags integration ./tests/integration/...` aprovado com PostgreSQL 16 (`83.983s` pacote): `TestSecurityBaselinePostgresIntegration` (`82.96s`), cobrindo `Fluxo_Web_Cookie_+_CSRF_e_LocalStorage_sem_Redis/R2` (`2.31s`), `Fase_3_-_Identidade_Multi-Tenancy_Convites_MFA_Reset_e_LGPD` (`29.73s`), `Fase_4_-_Biblioteca_de_Exercicios_Catalogo_PT-BR_Importador_Idempotente_e_Midia_Segura` (`11.68s`), `Fase_5_-_Workout_Builder_Templates_Clonagem_Versoes_Imutaveis_e_Atribuicao` (`9.49s`), `Fase_6_-_Experiencia_do_Aluno_Execucao_Idempotente_Series_Feedback_e_Anti-BOLA` (`9.07s`) e `14._Fase_7_-_Avaliacoes_Flexiveis_Evolucao_PRs_Painel_do_Trainer_e_Anti-BOLA` (`6.87s`, aplicando migrations `001`–`011` e validando rejeição `400` de avaliação vazia, avaliação parcial flexível com criptografia AES-256-GCM em `notes_encrypted`, cálculo numérico de IMC sem diagnóstico clínico, sincronização em `weight_entries` + pesagem rápida `/v1/weight-entries`, evolução consolidada com séries/PRs/disclaimer não-clínico, painel operacional `/v1/dashboard/trainer` e bloqueio anti-BOLA estrito).
+     - **Cobertura unitária (`go tool cover`):** `35.8%` total de statements (`internal/domain/student` `93.8%`, `internal/infrastructure/totp` `91.9%`, `internal/domain/workout` `89.5%`, `internal/domain/execution` `85.1%`, `internal/domain/assessment` `84.5%`, `internal/infrastructure/jwt` `79.3%`, `internal/infrastructure/crypto` `79.2%`, `internal/adapters/http/middleware` `73.4%`, `internal/application/video` `73.0%`, `internal/infrastructure/config` `67.6%`, `internal/application/privacy` `67.5%`, `internal/application/catalog` `67.4%`, `internal/application/organization` `61.4%`, `internal/adapters/storage` `59.6%`, `internal/application/execution` `58.7%`, `internal/application/student` `58.7%`, `internal/application/invitation` `55.6%`, `internal/application/auth` `55.3%`, `internal/application/workout` `51.7%`, `internal/application/assessment` `51.5%`, `internal/adapters/mailer` `18.2%`, `internal/adapters/http` `6.5%`, `internal/adapters/http/handler` `3.6%`, `internal/adapters/repository/postgres` `1.5%`).
+  5. **`Flutter (Analyze, Test & Web Build)` (`success`):** `flutter analyze --no-fatal-infos` (sem warnings/errors; `31` `info`s), `flutter test` (`16 tests passed`, incluindo widget tests da `StudentEvolutionScreen` e do `DashboardScreen` operacional do Personal Trainer) e `flutter build web --release` (`✓ Built build/web`).
+  6. **`Build (Go & Docker)` (`success`):** compilação estática de `./cmd/api` e build da imagem `docker/Dockerfile`.
+
