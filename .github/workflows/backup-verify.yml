@@ -1,0 +1,167 @@
+name: Backup & Restore Verification
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * *"
+  push:
+    branches: [develop, "feat/**", "fix/**"]
+    paths:
+      - "migrations/**"
+      - "scripts/migrate.go"
+      - "scripts/backup_db.sh"
+      - "scripts/restore_verify.sh"
+      - ".github/workflows/backup-verify.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "migrations/**"
+      - "scripts/migrate.go"
+      - "scripts/backup_db.sh"
+      - "scripts/restore_verify.sh"
+      - ".github/workflows/backup-verify.yml"
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: "1.26.11"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backup-restore-verify:
+    name: Backup, Encryption & Restore Verify (Postgres 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: fitbrother
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: fitbrother_source
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Ensure PostgreSQL 16 Client Tools
+        run: |
+          if [ ! -x /usr/lib/postgresql/16/bin/pg_dump ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq curl ca-certificates gnupg postgresql-common
+            sudo YES=1 /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
+            sudo apt-get install -y -qq postgresql-client-16
+          fi
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/pg_restore --version
+
+      - name: Apply Migrations & Verify Guardrails
+        env:
+          DATABASE_URL: postgres://fitbrother:secret@localhost:5432/fitbrother_source?sslmode=disable
+        run: |
+          go run ./scripts/migrate.go up
+          go run ./scripts/migrate.go version
+
+          # Garante que rollback destrutivo é bloqueado em staging e sem flag explícita
+          if APP_ENV=staging go run ./scripts/migrate.go down --i-know-this-wipes-data; then
+            echo "ERRO: migrate down deveria ter sido bloqueado em APP_ENV=staging"
+            exit 1
+          fi
+          if APP_ENV=development go run ./scripts/migrate.go down; then
+            echo "ERRO: migrate down deveria exigir --i-know-this-wipes-data"
+            exit 1
+          fi
+
+      - name: Seed Synthetic Verification Records
+        env:
+          DATABASE_URL: postgres://fitbrother:secret@localhost:5432/fitbrother_source?sslmode=disable
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            v_trainer_id UUID := gen_random_uuid();
+            v_student_user_id UUID := gen_random_uuid();
+            v_student_id UUID := gen_random_uuid();
+            v_org_id UUID := gen_random_uuid();
+            v_template_id UUID := gen_random_uuid();
+            v_version_id UUID := gen_random_uuid();
+            v_assignment_id UUID := gen_random_uuid();
+            v_exec_id UUID := gen_random_uuid();
+            v_assess_id UUID := gen_random_uuid();
+          BEGIN
+            INSERT INTO users (id, email, full_name, password_hash, role, is_active)
+            VALUES
+              (v_trainer_id, 'backup-trainer@synthetic.local', 'Trainer Backup Verify', '$2a$12$syntheticplaceholderhash0000000000000000000000000000', 'TRAINER', true),
+              (v_student_user_id, 'backup-student@synthetic.local', 'Student Backup Verify', '$2a$12$syntheticplaceholderhash0000000000000000000000000000', 'STUDENT', true);
+
+            INSERT INTO organizations (id, name, slug, type)
+            VALUES (v_org_id, 'Studio Backup Verify', 'studio-backup-verify', 'SOLO');
+
+            INSERT INTO memberships (organization_id, user_id, role, status)
+            VALUES (v_org_id, v_trainer_id, 'OWNER', 'ACTIVE');
+
+            INSERT INTO students (id, user_id, trainer_id)
+            VALUES (v_student_id, v_student_user_id, v_trainer_id);
+
+            INSERT INTO trainer_student_relationships (organization_id, trainer_user_id, student_id, status)
+            VALUES (v_org_id, v_trainer_id, v_student_id, 'ACTIVE');
+
+            INSERT INTO workout_templates (id, organization_id, trainer_user_id, title, description)
+            VALUES (v_template_id, v_org_id, v_trainer_id, 'Treino Backup A', 'Verificacao sintetica');
+
+            INSERT INTO workout_versions (id, template_id, version_number, title, description, snapshot_structure, published_by_user_id)
+            VALUES (v_version_id, v_template_id, 1, 'Treino Backup A v1', 'Verificacao sintetica', '{"sessions":[]}'::jsonb, v_trainer_id);
+
+            INSERT INTO workout_assignments (id, organization_id, template_id, workout_version_id, student_id, trainer_user_id, status)
+            VALUES (v_assignment_id, v_org_id, v_template_id, v_version_id, v_student_id, v_trainer_id, 'ACTIVE');
+
+            INSERT INTO executed_workout_sessions (id, assignment_id, student_id, client_idempotency_key, day_index, started_at, finished_at)
+            VALUES (v_exec_id, v_assignment_id, v_student_id, 'backup-verify-idem-01', 1, NOW() - INTERVAL '30 minutes', NOW());
+
+            INSERT INTO set_logs (executed_session_id, exercise_name, set_number, reps_done, load_kg, completed)
+            VALUES (v_exec_id, 'Supino Reto', 1, 10, 60.00, true);
+
+            INSERT INTO physical_assessments (id, organization_id, student_id, assessor_user_id, weight_kg, height_cm, bmi)
+            VALUES (v_assess_id, v_org_id, v_student_id, v_trainer_id, 78.50, 178.00, 24.78);
+          END $$;
+          SQL
+
+      - name: Run Encrypted Backup & Restore Verification (Measure RTO)
+        env:
+          SOURCE_DATABASE_URL: postgres://fitbrother:secret@localhost:5432/fitbrother_source?sslmode=disable
+          ADMIN_DATABASE_URL: postgres://fitbrother:secret@localhost:5432/postgres?sslmode=disable
+          TARGET_DATABASE_URL: postgres://fitbrother:secret@localhost:5432/fitbrother_restore_target?sslmode=disable
+        run: |
+          export BACKUP_PASSPHRASE="$(openssl rand -base64 32)"
+          export BACKUP_DIR="/tmp/fitbrother-backups"
+
+          BACKUP_OUTPUT="$(DATABASE_URL="$SOURCE_DATABASE_URL" bash ./scripts/backup_db.sh)"
+          echo "$BACKUP_OUTPUT"
+          BACKUP_FILE="$(printf '%s\n' "$BACKUP_OUTPUT" | awk -F= '/^BACKUP_FILE=/{print $2}')"
+          test -f "$BACKUP_FILE"
+
+          psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE fitbrother_restore_target;"
+
+          MIN_CATALOG=32 \
+          MIN_USERS=2 \
+          MIN_WORKOUT_ASSIGNMENTS=1 \
+          MIN_ASSESSMENTS=1 \
+          TARGET_DATABASE_URL="$TARGET_DATABASE_URL" \
+          bash ./scripts/restore_verify.sh "$BACKUP_FILE"

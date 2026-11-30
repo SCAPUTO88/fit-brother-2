@@ -1,9 +1,9 @@
 # Estado Atual do Projeto (Checkpoint de Handoff)
 
 **Última atualização:** 2026-11-30  
-**Fase atual:** **Fase 8 — Modernização Visual & PWA (`BL-17`, implementada, validada 6/6 no GitHub Actions e aberta em PR `#8` para `develop`)**  
+**Fase atual:** **Fase 9 — Infraestrutura & Homologação (`BL-18` parte 1, implementada, validada 6/6 no GitHub Actions + Backup & Restore PG 16 e aberta em PR `#9` para `develop`)**  
 **Repositório conectado:** `https://github.com/SCAPUTO88/fit-brother-2`  
-**Branch ativa:** `feat/fase-8-modernizacao-visual-pwa` → **PR `#8`** (`https://github.com/SCAPUTO88/fit-brother-2/pull/8`) para `develop`  
+**Branch ativa:** `feat/fase-9-infraestrutura-homologacao` → **PR `#9`** (`https://github.com/SCAPUTO88/fit-brother-2/pull/9`) para `develop`  
 **Branch `origin/main`:** `565e121` (Sprint 2 — aguardando promoção controlada após validação em `develop`)
 
 ---
@@ -17,16 +17,18 @@
 - **Fase 5 — Workout Builder (`BL-14`):** Merged em `develop` (`ca2e5c3`) via PR `#5` (`workout_templates`, `workout_versions` JSONB imutáveis com trigger SQL, `workout_assignments` com backfill de `workout_plans`, clonagem/publicação/atribuição e telas Flutter `/workout-builder` e `/workout-assignments/:id`).
 - **Fase 6 — Experiência do Aluno (`BL-15`, `RF-07`, `RNF-04`):** Merged em `develop` (`0be00a7`) via PR `#6` (`executed_workout_sessions`, `set_logs`, `workout_feedback`, `/v1/student/today`, execução idempotente com fila offline no Flutter, timer de descanso e shell mobile-first em 5 abas).
 - **Fase 7 — Avaliações e Evolução (`BL-16`, `RF-08`, `RF-09`):** Merged em `develop` (`798a7b2`) via PR `#7` (`physical_assessments` flexíveis com `notes_encrypted` AES-256-GCM, `body_measurements`, `weight_entries`, evolução `/v1/evolution/me` + PRs + disclaimer não-clínico, painel operacional `/v1/dashboard/trainer` e telas `StudentEvolutionScreen` / `DashboardScreen`).
-- **Fase 8 — Modernização Visual & PWA (`BL-17`):**
-  - **Design System Fit Brother (`lib/core/theme/app_theme.dart`):** Identidade Grafite/Preto/Branco com destaque Verde-Lima (`#A3E635`), Dark Mode padrão e Light Mode alternável em tempo real via `themeModeProvider` / `ThemeModeToggleButton`, e tokens semânticos (`FitBrotherColors`, incluindo `accentText` e `onStatus`) validados por cálculo oficial WCAG 2.2 AA (`>= 4.5:1` texto, `>= 3.0:1` UI).
-  - **Layouts Adaptativos por Perfil (`lib/core/widgets/fit_brother_shells.dart` e `student_shell_screen.dart`):** `TrainerScaffold` com sidebar grafite persistente no desktop (`>= 900px`) e drawer no mobile (`< 900px`); `StudentShellScreen` com `NavigationBar` mobile-first de 5 abas (`< 900px`) e `NavigationRail` no desktop (`>= 900px`), além da atualização completa das 24 telas do app para usar tokens adaptativos sem cores hardcoded claras.
-  - **PWA Endurecido (`fit_brother_app/web/` & `auth_provider.dart`):** `manifest.json` e `index.html` com branding Fit Brother (`pt-BR`, splash `#0B0D10`, acento `#A3E635`), `flutter_bootstrap.js` registrando exclusivamente `./sw.js` e Service Worker `web/sw.js` com cache restrito a assets estáticos do shell e bypass explícito de endpoints `/v1/*`, `/api/*`, `/auth/*`, `/storage/*`, mutações, origens externas, headers sensíveis (`Authorization`, `X-CSRF-Token`, `Cookie`) e URLs assinadas, além de envio de `CLEAR_AUTH_CACHE` no logout Web via `dart:js_interop`.
+- **Fase 8 — Modernização Visual & PWA (`BL-17`):** Merged em `develop` (`4df6b3d`) via PR `#8` (Design System Fit Brother Grafite/Preto/Verde-Lima com WCAG 2.2 AA, alternância Dark/Light em tempo real, layouts adaptativos `TrainerScaffold`/`StudentShellScreen` e PWA endurecido com bypass de rotas autenticadas).
+- **Fase 9 — Infraestrutura & Homologação (`BL-18` parte 1):**
+  - **Provisionamento Zero-GCP:** Blueprint Render Free Docker (`render.yaml` com `healthCheckPath: /v1/health` e `APP_ENV=staging`), headers de segurança/CSP/cache do Cloudflare Pages (`fit_brother_app/web/_headers`) e workflow manual `workflow_dispatch` de deploy em homologação (`.github/workflows/deploy-staging.yml` com `environment: staging` e smoke test).
+  - **Observabilidade & Endurecimento em Staging (`internal/` & `tests/integration/health_test.go`):** `APP_ENV=staging` com cookies `Secure`, `HSTS` e `STORAGE_DRIVER=disabled` seguro na ausência de R2; `RequestID` sanitizado, `RequestLogger` estruturado `zerolog` sem PII/segredos, `MetricsCollector` atômico exposto em `GET /v1/admin/metrics` (RBAC `TRAINER`), `GET /v1/health/live` e `GET /v1/health` com verificação real de PostgreSQL (`200 ok` / `503 degraded` sem vazamento de DSN).
+  - **Guardrails de Migração, Backup Cifrado & Governança LGPD:** Subcomando `version` e bloqueio estrito de `migrate.go down` fora de desenvolvimento local (`--i-know-this-wipes-data`), scripts `scripts/backup_db.sh` + `scripts/restore_verify.sh` (OpenSSL `AES-256-CBC` + `PBKDF2`, SHA-256 e `pg_restore`), workflow automatizado `.github/workflows/backup-verify.yml` (`RTO_SECONDS=1` validado contra PG `16.16`), runbook `docs/05-infrastructure/staging-setup.md` e revisão pré-piloto `docs/04-privacy/dpo-and-lgpd-review.md`.
 
 ---
 
 ## 2. Estado do Pipeline e Próximos Passos
 
-1. **Esteira CI (`.github/workflows/ci.yml`):**
-   - Pipeline `6/6` validada na run [`46347543612`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/46347543612) (`1f97afd`, detalhes em [`../06-quality/test-results.md`](../06-quality/test-results.md)).
+1. **Esteiras GitHub Actions:**
+   - CI (`6/6`): validada na run [`46521756427`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/46521756427) (`85480fa`, detalhes em [`../06-quality/test-results.md`](../06-quality/test-results.md)).
+   - Backup & Restore Verification (PostgreSQL `16.16`): validada na run [`46521756407`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/46521756407) (`85480fa`, `RTO_SECONDS=1`).
 2. **Revisão e merge:**
-   - PR [`#8`](https://github.com/SCAPUTO88/fit-brother-2/pull/8) (`feat/fase-8-modernizacao-visual-pwa` → `develop`) pronto e aguardando aprovação do usuário para merge.
+   - PR [`#9`](https://github.com/SCAPUTO88/fit-brother-2/pull/9) (`feat/fase-9-infraestrutura-homologacao` → `develop`) pronto e aguardando aprovação do usuário para merge.

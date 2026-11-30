@@ -117,7 +117,7 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
-	appEnv := getEnv("APP_ENV", "development")
+	appEnv := strings.ToLower(strings.TrimSpace(getEnv("APP_ENV", "development")))
 	signedURLTTL := parseDuration("VIDEO_SIGNED_URL_TTL_MINUTES", 5*time.Minute)
 
 	r2Cfg := R2Config{
@@ -193,7 +193,7 @@ func resolveStorageDriver(rawDriver string, appEnv string, r2Cfg R2Config) (stri
 		if r2Cfg.HasCredentials() {
 			return StorageDriverR2, nil
 		}
-		if appEnv == "production" {
+		if appEnv == "production" || appEnv == "staging" {
 			return StorageDriverDisabled, nil
 		}
 		return StorageDriverLocal, nil
@@ -227,8 +227,16 @@ func (c *AppConfig) IsDevelopment() bool {
 	return c.Env == "development"
 }
 
+func (c *AppConfig) IsStaging() bool {
+	return c.Env == "staging"
+}
+
 func (c *AppConfig) IsProduction() bool {
 	return c.Env == "production"
+}
+
+func (c *AppConfig) IsSecureCookieEnv() bool {
+	return c.IsProduction() || c.IsStaging()
 }
 
 func getEnv(key, defaultValue string) string {

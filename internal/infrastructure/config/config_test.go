@@ -89,3 +89,36 @@ func TestLoadRejectsUnknownStorageDriver(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "STORAGE_DRIVER")
 }
+
+func TestLoadDefaultsToDisabledStorageInStagingWhenR2Unset(t *testing.T) {
+	setMinimalRequiredEnv(t)
+	t.Setenv("APP_ENV", "staging")
+
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, StorageDriverDisabled, cfg.Storage.Driver)
+	assert.True(t, cfg.App.IsStaging())
+	assert.False(t, cfg.App.IsProduction())
+	assert.False(t, cfg.App.IsDevelopment())
+	assert.True(t, cfg.App.IsSecureCookieEnv())
+}
+
+func TestAppConfigHelpers(t *testing.T) {
+	dev := AppConfig{Env: "development"}
+	assert.True(t, dev.IsDevelopment())
+	assert.False(t, dev.IsStaging())
+	assert.False(t, dev.IsProduction())
+	assert.False(t, dev.IsSecureCookieEnv())
+
+	stg := AppConfig{Env: "staging"}
+	assert.False(t, stg.IsDevelopment())
+	assert.True(t, stg.IsStaging())
+	assert.False(t, stg.IsProduction())
+	assert.True(t, stg.IsSecureCookieEnv())
+
+	prod := AppConfig{Env: "production"}
+	assert.False(t, prod.IsDevelopment())
+	assert.False(t, prod.IsStaging())
+	assert.True(t, prod.IsProduction())
+	assert.True(t, prod.IsSecureCookieEnv())
+}

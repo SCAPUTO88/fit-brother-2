@@ -89,11 +89,51 @@ func errAuthInvalid(msg string) error {
 	return authExtractError(msg)
 }
 
+func RequireRole(allowedRoles ...string) gin.HandlerFunc {
+	allowed := make(map[string]struct{}, len(allowedRoles))
+	for _, r := range allowedRoles {
+		if norm := strings.ToUpper(strings.TrimSpace(r)); norm != "" {
+			allowed[norm] = struct{}{}
+		}
+	}
+
+	return func(c *gin.Context) {
+		claims, ok := GetClaims(c)
+		if !ok {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "acesso negado, sessão inválida"})
+			return
+		}
+		if _, match := allowed[strings.ToUpper(strings.TrimSpace(claims.Role))]; !match {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "acesso negado para este perfil"})
+			return
+		}
+		c.Next()
+	}
+}
+
 func SecurityHeaders() gin.HandlerFunc {
+	return SecurityHeadersWithConfig(false)
+}
+
+func SecurityHeadersWithConfig(enableHSTS bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "DENY")
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
+		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+
+		if enableHSTS {
+			c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+
+		path := c.Request.URL.Path
+		if strings.HasPrefix(path, "/v1/auth") ||
+			strings.HasPrefix(path, "/v1/privacy") ||
+			strings.HasPrefix(path, "/v1/admin") {
+			c.Header("Cache-Control", "no-store")
+			c.Header("Pragma", "no-cache")
+		}
+
 		c.Next()
 	}
 }

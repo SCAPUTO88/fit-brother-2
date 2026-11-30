@@ -1,9 +1,11 @@
 package http
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -28,6 +30,7 @@ import (
 	appworkout "github.com/SCAPUTO88/fit-brother/internal/application/workout"
 	domainMailer "github.com/SCAPUTO88/fit-brother/internal/domain/mailer"
 	domainStorage "github.com/SCAPUTO88/fit-brother/internal/domain/storage"
+	domainUser "github.com/SCAPUTO88/fit-brother/internal/domain/user"
 	"github.com/SCAPUTO88/fit-brother/internal/infrastructure/config"
 	"github.com/SCAPUTO88/fit-brother/internal/infrastructure/crypto"
 	"github.com/SCAPUTO88/fit-brother/internal/infrastructure/jwt"
@@ -44,7 +47,7 @@ func SetupRouter(cfg *config.Config, db *sqlx.DB) (*gin.Engine, error) {
 }
 
 func SetupRouterWithDeps(cfg *config.Config, db *sqlx.DB, deps RouterDeps) (*gin.Engine, error) {
-	if cfg.App.IsProduction() {
+	if cfg.App.IsSecureCookieEnv() {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
@@ -53,9 +56,14 @@ func SetupRouterWithDeps(cfg *config.Config, db *sqlx.DB, deps RouterDeps) (*gin
 		return nil, fmt.Errorf("falha configurando CORS: %w", err)
 	}
 
+	metricsCollector := middleware.NewMetricsCollector()
+
 	router := gin.New()
+	router.Use(middleware.RequestID())
 	router.Use(gin.Recovery())
-	router.Use(middleware.SecurityHeaders())
+	router.Use(middleware.SecurityHeadersWithConfig(cfg.App.IsSecureCookieEnv()))
+	router.Use(middleware.RequestLogger())
+	router.Use(metricsCollector.Middleware())
 	router.Use(cors.New(corsCfg))
 	router.Use(middleware.CSRFProtection(corsCfg.AllowOrigins))
 
@@ -150,15 +158,16 @@ func SetupRouterWithDeps(cfg *config.Config, db *sqlx.DB, deps RouterDeps) (*gin
 	execUC := appexec.NewUseCase(execRepo, builderRepo, studentRepo, orgRepo, privacyRepo, txManager)
 	assessUC := appAssess.NewUseCase(assessRepo, studentRepo, orgRepo, privacyRepo, txManager, aesEncryptor)
 
-	authHandler := handler.NewAuthHandler(loginUC, refreshUC, logoutUC, cfg.App.IsProduction(), cfg.JWT.RefreshTokenTTL).
+	secureCookies := cfg.App.IsSecureCookieEnv()
+	authHandler := handler.NewAuthHandler(loginUC, refreshUC, logoutUC, secureCookies, cfg.JWT.RefreshTokenTTL).
 		WithPhase3(resetUC, mfaUC)
 	studentHandler := handler.NewStudentHandler(createStudentUC, getStudentUC, listStudentsUC, anonymizeStudentUC)
 	workoutHandler := handler.NewWorkoutHandler(createPlanUC, createSessionUC, createExerciseUC, listPlansUC, getPlanDetailsUC)
 	builderHandler := handler.NewWorkoutBuilderHandler(builderUC)
 	videoHandler := handler.NewVideoHandler(requestUploadURLUC, confirmUploadUC, getSignedURLUC)
 	orgHandler := handler.NewOrganizationHandler(orgUC)
-	invHandler := handler.NewInvitationHandler(invUC, cfg.App.IsProduction(), cfg.JWT.RefreshTokenTTL)
-	privacyHandler := handler.NewPrivacyHandler(privacyUC, cfg.App.IsProduction())
+	invHandler := handler.NewInvitationHandler(invUC, secureCookies, cfg.JWT.RefreshTokenTTL)
+	privacyHandler := handler.NewPrivacyHandler(privacyUC, secureCookies)
 	catalogHandler := handler.NewCatalogHandler(catalogUC)
 	execHandler := handler.NewExecutionHandler(execUC)
 	assessHandler := handler.NewAssessmentHandler(assessUC)
@@ -169,12 +178,35 @@ func SetupRouterWithDeps(cfg *config.Config, db *sqlx.DB, deps RouterDeps) (*gin
 
 	v1 := router.Group("/v1")
 	{
-		v1.GET("/health", func(c *gin.Context) {
-			c.JSON(200, gin.H{
-				"status":  "ok",
-				"version": "1.0",
-				"env":     cfg.App.Env,
+		v1.GET("/health/live", func(c *gin.Context) {
+			c.JSON(http.StatusOK, gin.H{
+				"status": "ok",
 			})
+		})
+
+		v1.GET("/health", func(c *gin.Context) {
+			if !checkDatabaseReadiness(c.Request.Context(), db) {
+				c.JSON(http.StatusServiceUnavailable, gin.H{
+					"status":   "degraded",
+					"database": "down",
+					"env":      cfg.App.Env,
+				})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{
+				"status":   "ok",
+				"database": "up",
+				"version":  "1.0",
+				"env":      cfg.App.Env,
+			})
+		})
+
+		v1.GET("/admin/metrics", authMiddleware, middleware.RequireRole(domainUser.RoleTrainer), func(c *gin.Context) {
+			dbStatus := "down"
+			if checkDatabaseReadiness(c.Request.Context(), db) {
+				dbStatus = "up"
+			}
+			c.JSON(http.StatusOK, metricsCollector.Snapshot(cfg.App.Env, dbStatus))
 		})
 
 		authHandler.RegisterRoutes(v1, authRateMiddleware)
@@ -221,7 +253,7 @@ func resolveVideoStorage(cfg *config.Config, deps RouterDeps) (domainStorage.Por
 	if driver == "" {
 		if cfg.R2.HasCredentials() {
 			driver = config.StorageDriverR2
-		} else if cfg.App.IsProduction() {
+		} else if cfg.App.IsSecureCookieEnv() {
 			driver = config.StorageDriverDisabled
 		} else {
 			driver = config.StorageDriverLocal
@@ -290,9 +322,18 @@ func newCORSConfig(allowedOrigins string) (cors.Config, error) {
 	return cors.Config{
 		AllowOrigins:     origins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", middleware.CSRFHeaderName, middleware.SessionModeHeaderName},
-		ExposeHeaders:    []string{"Content-Length"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", middleware.CSRFHeaderName, middleware.SessionModeHeaderName, middleware.RequestIDHeader},
+		ExposeHeaders:    []string{"Content-Length", middleware.RequestIDHeader},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}, nil
+}
+
+func checkDatabaseReadiness(ctx context.Context, db *sqlx.DB) bool {
+	if db == nil {
+		return false
+	}
+	pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	return db.PingContext(pingCtx) == nil
 }

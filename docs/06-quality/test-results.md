@@ -167,4 +167,25 @@ Este arquivo registra os resultados executados ao longo das fases.
      - `flutter build web --release`: `✓ Built build/web`.
   6. **`Build (Go & Docker)` (`success`):** compilação estática de `./cmd/api` e build da imagem `docker/Dockerfile`.
 
+---
 
+## Fase 9 — Infraestrutura & Homologação (`feat/fase-9-infraestrutura-homologacao`, 2026-11-30)
+
+- **Ambiente de execução real:** GitHub Actions (`ubuntu-latest`) no repositório `SCAPUTO88/fit-brother-2` (PR `#9`, commit `85480fa`, workflow runs [`46521756427`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/46521756427) e [`46521756407`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/46521756407)).
+- **Resultados verificados na esteira CI (`6/6` jobs aprovados em [`46521756427`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/46521756427)):**
+  1. **`Lint (Go)` (`success`):** `golangci-lint` e `gofmt -l .` limpos.
+  2. **`Security Scan (Go)` (`success`):** `govulncheck` (`v1.2.0`) sem vulnerabilidades reportadas (`No vulnerabilities found.`).
+  3. **`DevSecOps (Secrets, SAST, SCA & SBOM)` (`success`):**
+     - `Gitleaks` (`8.30.1`): `no leaks found`.
+     - `Semgrep` (`1.186.0`): `0 findings` em `284` arquivos (`85` regras executadas).
+     - `OSV-Scanner` (`2.7.1`): limpo em Go e Dart/Flutter.
+     - `Trivy` (`v0.36.0`): `Clean (no security findings detected)` e SBOM CycloneDX publicado como artefato `fit-brother-sbom-cdx` (`9637` bytes).
+  4. **`Test (Go + Postgres)` (`success`):**
+     - `go test -v -race -count=1 ./internal/...` aprovado (`36.6%` total de statements, incluindo os novos testes unitários de `internal/infrastructure/config` e `internal/adapters/http/middleware`).
+     - `go test -v -race -count=1 -timeout 3m -tags integration ./tests/integration/...` aprovado com PostgreSQL 16 (`TestHealthObservabilityAndStagingHardeningIntegration` em `17.14s` cobrindo `/v1/health/live`, `/v1/health` UP/DOWN sem vazamento de DSN, `X-Request-Id`, cookies `Secure`, `HSTS`, `Cache-Control: no-store` e RBAC em `/v1/admin/metrics`; e `TestSecurityBaselinePostgresIntegration` em `122.24s`).
+  5. **`Flutter (Analyze, Test & Web Build)` (`success`):** `flutter analyze --no-fatal-infos` sem warnings/errors, `flutter test` (`21 tests passed`) e `flutter build web --release` (`✓ Built build/web`).
+  6. **`Build (Go & Docker)` (`success`):** compilação estática de `./cmd/api` e build da imagem `docker/Dockerfile`.
+- **Resultados verificados em `Backup & Restore Verification` ([`46521756407`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/46521756407)):**
+  - Ferramentas `pg_dump` / `pg_restore` `16.16` alinhadas via `/usr/lib/postgresql/16/bin` contra `postgres:16-alpine`.
+  - Migrations `001`–`011` aplicadas (`versão=11, dirty=false`) e guardrails de `scripts/migrate.go down` validados (saída `1` quando `APP_ENV=staging` e quando `--i-know-this-wipes-data` é omitido).
+  - Backup custom cifrado com OpenSSL `AES-256-CBC` + `PBKDF2` (`102064` bytes, `.sha256` validado) restaurado em `fitbrother_restore_target` (`schema_version=11, users=2, students=1, exercise_catalog=32, workout_assignments=1, executed_workout_sessions=1, set_logs=1, physical_assessments=1`) com **`RTO_SECONDS=1`**.

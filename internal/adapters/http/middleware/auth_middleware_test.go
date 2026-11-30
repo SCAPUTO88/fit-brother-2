@@ -119,3 +119,49 @@ func TestRequireAuthAndSecurityHeaders(t *testing.T) {
 		assert.Contains(t, w.Body.String(), userID.String())
 	})
 }
+
+func TestSecurityHeadersWithConfigAndRequireRole(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	jwtSvc := newTestJWTService(t)
+	trainerToken, err := jwtSvc.GenerateAccessToken(uuid.New(), "TRAINER", uuid.NewString(), 15*time.Minute)
+	require.NoError(t, err)
+	studentToken, err := jwtSvc.GenerateAccessToken(uuid.New(), "STUDENT", uuid.NewString(), 15*time.Minute)
+	require.NoError(t, err)
+
+	r := gin.New()
+	r.Use(middleware.SecurityHeadersWithConfig(true))
+	r.POST("/v1/auth/login", func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+	r.GET("/v1/admin/metrics",
+		middleware.RequireAuth(jwtSvc, &stubUserStatusChecker{active: true}),
+		middleware.RequireRole("TRAINER"),
+		func(c *gin.Context) {
+			c.Status(http.StatusOK)
+		},
+	)
+
+	// Verifica HSTS, Permissions-Policy e Cache-Control: no-store em rota sensivel
+	reqLogin := httptest.NewRequest(http.MethodPost, "/v1/auth/login", nil)
+	wLogin := httptest.NewRecorder()
+	r.ServeHTTP(wLogin, reqLogin)
+	assert.Equal(t, http.StatusOK, wLogin.Code)
+	assert.Equal(t, "max-age=31536000; includeSubDomains", wLogin.Header().Get("Strict-Transport-Security"))
+	assert.Equal(t, "camera=(), microphone=(), geolocation=()", wLogin.Header().Get("Permissions-Policy"))
+	assert.Equal(t, "no-store", wLogin.Header().Get("Cache-Control"))
+	assert.Equal(t, "no-cache", wLogin.Header().Get("Pragma"))
+
+	// Aluno deve receber 403 em rota restrita a TRAINER
+	reqStudent := httptest.NewRequest(http.MethodGet, "/v1/admin/metrics", nil)
+	reqStudent.Header.Set("Authorization", "Bearer "+studentToken)
+	wStudent := httptest.NewRecorder()
+	r.ServeHTTP(wStudent, reqStudent)
+	assert.Equal(t, http.StatusForbidden, wStudent.Code)
+
+	// Treinador deve receber 200
+	reqTrainer := httptest.NewRequest(http.MethodGet, "/v1/admin/metrics", nil)
+	reqTrainer.Header.Set("Authorization", "Bearer "+trainerToken)
+	wTrainer := httptest.NewRecorder()
+	r.ServeHTTP(wTrainer, reqTrainer)
+	assert.Equal(t, http.StatusOK, wTrainer.Code)
+}
