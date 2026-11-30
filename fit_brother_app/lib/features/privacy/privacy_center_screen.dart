@@ -5,13 +5,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/fit_brother_shells.dart';
 import '../auth/auth_provider.dart';
 
 class PrivacyCenterScreen extends ConsumerStatefulWidget {
   const PrivacyCenterScreen({super.key});
 
   @override
-  ConsumerState<PrivacyCenterScreen> createState() => _PrivacyCenterScreenState();
+  ConsumerState<PrivacyCenterScreen> createState() =>
+      _PrivacyCenterScreenState();
 }
 
 class _PrivacyCenterScreenState extends ConsumerState<PrivacyCenterScreen> {
@@ -49,7 +52,8 @@ class _PrivacyCenterScreenState extends ConsumerState<PrivacyCenterScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = (e.response?.data as Map?)?['error']?.toString() ?? 'Falha ao carregar Central LGPD';
+        _error = (e.response?.data as Map?)?['error']?.toString() ??
+            'Falha ao carregar Central LGPD';
       });
     }
   }
@@ -62,13 +66,17 @@ class _PrivacyCenterScreenState extends ConsumerState<PrivacyCenterScreen> {
   Future<void> _exportData() async {
     setState(() => _busy = true);
     try {
-      final res = await ref.read(dioClientProvider).dio.get<dynamic>('/privacy/export');
+      final res =
+          await ref.read(dioClientProvider).dio.get<dynamic>('/privacy/export');
       final pretty = const JsonEncoder.withIndent('  ').convert(res.data);
       if (!mounted) return;
       setState(() => _exportedJson = pretty);
       await _load();
     } on DioException catch (e) {
-      _showSnack((e.response?.data as Map?)?['error']?.toString() ?? 'Falha ao exportar dados', true);
+      _showSnack(
+          (e.response?.data as Map?)?['error']?.toString() ??
+              'Falha ao exportar dados',
+          true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -88,13 +96,17 @@ class _PrivacyCenterScreenState extends ConsumerState<PrivacyCenterScreen> {
       await _load();
       _showSnack('Consentimento registrado.', false);
     } on DioException catch (e) {
-      _showSnack((e.response?.data as Map?)?['error']?.toString() ?? 'Erro ao atualizar consentimento', true);
+      _showSnack(
+          (e.response?.data as Map?)?['error']?.toString() ??
+              'Erro ao atualizar consentimento',
+          true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _confirmAnonymize() async {
+    final colors = context.fitColors;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -103,9 +115,15 @@ class _PrivacyCenterScreenState extends ConsumerState<PrivacyCenterScreen> {
           'Esta ação remove seus dados identificáveis, encerra vínculos ativos e revoga todas as sessões imediatamente. Deseja continuar?',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colors.danger,
+              foregroundColor: colors.onStatus,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Confirmar Exclusão'),
           ),
@@ -121,7 +139,10 @@ class _PrivacyCenterScreenState extends ConsumerState<PrivacyCenterScreen> {
       if (!mounted) return;
       context.go('/login');
     } on DioException catch (e) {
-      _showSnack((e.response?.data as Map?)?['error']?.toString() ?? 'Falha ao anonimizar conta', true);
+      _showSnack(
+          (e.response?.data as Map?)?['error']?.toString() ??
+              'Falha ao anonimizar conta',
+          true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -129,19 +150,29 @@ class _PrivacyCenterScreenState extends ConsumerState<PrivacyCenterScreen> {
 
   void _showSnack(String msg, bool isError) {
     if (!mounted) return;
+    final colors = context.fitColors;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: isError ? Colors.red : Colors.green),
+      SnackBar(
+        content: Text(msg, style: TextStyle(color: colors.onStatus)),
+        backgroundColor: isError ? colors.danger : colors.success,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.fitColors;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Central de Privacidade & LGPD')),
+      appBar: AppBar(
+        title: const Text('Central de Privacidade & LGPD'),
+        actions: const [ThemeModeToggleButton()],
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
+              ? Center(
+                  child: Text(_error!, style: TextStyle(color: colors.danger)))
               : SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
                   child: Center(
@@ -157,12 +188,14 @@ class _PrivacyCenterScreenState extends ConsumerState<PrivacyCenterScreen> {
                               ElevatedButton.icon(
                                 onPressed: _busy ? null : _exportData,
                                 icon: const Icon(Icons.download),
-                                label: const Text('Exportar Meus Dados (JSON)'),
+                                label:
+                                    const Text('Exportar Meus Dados (JSON)'),
                               ),
                               OutlinedButton.icon(
                                 onPressed: _busy
                                     ? null
-                                    : () => _recordConsent('MEDIA_UPLOAD', true),
+                                    : () =>
+                                        _recordConsent('MEDIA_UPLOAD', true),
                                 icon: const Icon(Icons.check_circle_outline),
                                 label: const Text('Autorizar Mídia de Treino'),
                               ),
@@ -170,63 +203,107 @@ class _PrivacyCenterScreenState extends ConsumerState<PrivacyCenterScreen> {
                           ),
                           if (_exportedJson != null) ...[
                             const SizedBox(height: 20),
-                            const Text('Exportação LGPD', style: TextStyle(fontWeight: FontWeight.bold)),
+                            const Text('Exportação LGPD',
+                                style: TextStyle(fontWeight: FontWeight.bold)),
                             const SizedBox(height: 8),
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: Colors.grey.shade100,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: Colors.grey.shade300),
+                                color: colors.surfaceElevated,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: colors.border),
                               ),
                               child: SelectableText(
                                 _exportedJson!,
-                                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 12,
+                                  color: colors.textPrimary,
+                                ),
                               ),
                             ),
                           ],
                           const SizedBox(height: 24),
-                          const Text('Consentimentos Registrados', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                          const Text(
+                            'Consentimentos Registrados',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                           const SizedBox(height: 8),
                           if (_consents.isEmpty)
-                            const Text('Nenhum registro de consentimento ainda.')
+                            Text(
+                              'Nenhum registro de consentimento ainda.',
+                              style: TextStyle(color: colors.textSecondary),
+                            )
                           else
                             ..._consents.map(
-                              (c) => Card(
-                                child: ListTile(
-                                  leading: Icon(
-                                    c['granted'] == true ? Icons.verified : Icons.block,
-                                    color: c['granted'] == true ? Colors.green : Colors.orange,
+                              (c) => Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Card(
+                                  child: ListTile(
+                                    leading: Icon(
+                                      c['granted'] == true
+                                          ? Icons.verified
+                                          : Icons.block,
+                                      color: c['granted'] == true
+                                          ? colors.success
+                                          : colors.warning,
+                                    ),
+                                    title: Text(
+                                        '${c['purpose']} (v${c['policy_version']})'),
+                                    subtitle: Text(
+                                      'Registrado em: ${c['recorded_at']}',
+                                      style: TextStyle(
+                                          color: colors.textSecondary),
+                                    ),
                                   ),
-                                  title: Text('${c['purpose']} (v${c['policy_version']})'),
-                                  subtitle: Text('Registrado em: ${c['recorded_at']}'),
                                 ),
                               ),
                             ),
                           const SizedBox(height: 24),
-                          const Text('Solicitações LGPD', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                          const Text(
+                            'Solicitações LGPD',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                           const SizedBox(height: 8),
                           if (_requests.isEmpty)
-                            const Text('Nenhuma solicitação registrada.')
+                            Text(
+                              'Nenhuma solicitação registrada.',
+                              style: TextStyle(color: colors.textSecondary),
+                            )
                           else
                             ..._requests.map(
-                              (r) => Card(
-                                child: ListTile(
-                                  title: Text('${r['request_type']} — ${r['status']}'),
-                                  subtitle: Text('Solicitado em: ${r['requested_at']}'),
+                              (r) => Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Card(
+                                  child: ListTile(
+                                    title: Text(
+                                        '${r['request_type']} — ${r['status']}'),
+                                    subtitle: Text(
+                                      'Solicitado em: ${r['requested_at']}',
+                                      style: TextStyle(
+                                          color: colors.textSecondary),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           const SizedBox(height: 32),
                           ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.red.shade700,
-                              foregroundColor: Colors.white,
+                              backgroundColor: colors.danger,
+                              foregroundColor: colors.onStatus,
                               padding: const EdgeInsets.symmetric(vertical: 14),
                             ),
                             onPressed: _busy ? null : _confirmAnonymize,
                             icon: const Icon(Icons.delete_forever),
-                            label: const Text('EXCLUIR / ANONIMIZAR MINHA CONTA'),
+                            label: const Text(
+                                'EXCLUIR / ANONIMIZAR MINHA CONTA'),
                           ),
                         ],
                       ),

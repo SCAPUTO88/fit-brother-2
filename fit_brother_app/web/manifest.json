@@ -1,11 +1,12 @@
 {
-    "name": "fit_brother_app",
-    "short_name": "fit_brother_app",
+    "name": "Fit Brother",
+    "short_name": "Fit Brother",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0B0D10",
+    "theme_color": "#A3E635",
+    "lang": "pt-BR",
+    "description": "Fit Brother Performance Studio — Plataforma de treino e acompanhamento para Personal Trainers e Alunos.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

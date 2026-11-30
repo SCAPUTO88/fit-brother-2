@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
+
 class ChartPoint {
   final String label;
   final double value;
@@ -13,7 +15,7 @@ class MetricLineChartCard extends StatelessWidget {
   final String title;
   final String unit;
   final List<ChartPoint> points;
-  final Color accentColor;
+  final Color? accentColor;
   final String emptyMessage;
 
   const MetricLineChartCard({
@@ -21,18 +23,16 @@ class MetricLineChartCard extends StatelessWidget {
     required this.title,
     required this.unit,
     required this.points,
-    this.accentColor = Colors.blue,
+    this.accentColor,
     this.emptyMessage = 'Sem registros suficientes para exibir o gráfico.',
   });
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.fitColors;
+    final lineColor = accentColor ?? colors.accentText;
+
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE4E9EF)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -44,9 +44,10 @@ class MetricLineChartCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
+                      color: colors.textPrimary,
                     ),
                   ),
                 ),
@@ -55,7 +56,7 @@ class MetricLineChartCard extends StatelessWidget {
                     '${points.last.value.toStringAsFixed(1)} $unit',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: accentColor,
+                      color: lineColor,
                     ),
                   ),
               ],
@@ -66,7 +67,7 @@ class MetricLineChartCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 20),
                 child: Text(
                   emptyMessage,
-                  style: const TextStyle(color: Colors.black54),
+                  style: TextStyle(color: colors.textSecondary),
                 ),
               )
             else ...[
@@ -76,7 +77,9 @@ class MetricLineChartCard extends StatelessWidget {
                 child: CustomPaint(
                   painter: _LineChartPainter(
                     points: points,
-                    color: accentColor,
+                    color: lineColor,
+                    gridColor: colors.border,
+                    dotInnerColor: colors.surface,
                   ),
                 ),
               ),
@@ -86,13 +89,12 @@ class MetricLineChartCard extends StatelessWidget {
                 children: [
                   Text(
                     _shortDate(points.first.label),
-                    style: const TextStyle(fontSize: 11, color: Colors.black54),
+                    style: TextStyle(fontSize: 11, color: colors.textSecondary),
                   ),
                   if (points.length > 1)
                     Text(
                       _shortDate(points.last.label),
-                      style:
-                          const TextStyle(fontSize: 11, color: Colors.black54),
+                      style: TextStyle(fontSize: 11, color: colors.textSecondary),
                     ),
                 ],
               ),
@@ -108,7 +110,7 @@ class WeeklyBarChartCard extends StatelessWidget {
   final String title;
   final String unit;
   final List<ChartPoint> bars;
-  final Color barColor;
+  final Color? barColor;
   final String emptyMessage;
 
   const WeeklyBarChartCard({
@@ -116,22 +118,19 @@ class WeeklyBarChartCard extends StatelessWidget {
     required this.title,
     required this.unit,
     required this.bars,
-    this.barColor = Colors.teal,
+    this.barColor,
     this.emptyMessage = 'Nenhuma sessão registrada nas últimas semanas.',
   });
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.fitColors;
+    final activeBarColor = barColor ?? colors.accent;
     final maxVal = bars.isEmpty
         ? 1.0
         : math.max(1.0, bars.map((b) => b.value).reduce(math.max));
 
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE4E9EF)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -139,7 +138,11 @@ class WeeklyBarChartCard extends StatelessWidget {
           children: [
             Text(
               title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: colors.textPrimary,
+              ),
             ),
             const SizedBox(height: 12),
             if (bars.isEmpty)
@@ -147,7 +150,7 @@ class WeeklyBarChartCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 20),
                 child: Text(
                   emptyMessage,
-                  style: const TextStyle(color: Colors.black54),
+                  style: TextStyle(color: colors.textSecondary),
                 ),
               )
             else
@@ -167,9 +170,10 @@ class WeeklyBarChartCard extends StatelessWidget {
                               bar.value == bar.value.roundToDouble()
                                   ? '${bar.value.toInt()}$unit'
                                   : '${bar.value.toStringAsFixed(0)}$unit',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
+                                color: colors.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -181,7 +185,7 @@ class WeeklyBarChartCard extends StatelessWidget {
                                   widthFactor: 0.72,
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
-                                      color: barColor,
+                                      color: activeBarColor,
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                   ),
@@ -191,9 +195,9 @@ class WeeklyBarChartCard extends StatelessWidget {
                             const SizedBox(height: 6),
                             Text(
                               _shortDate(bar.label),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
-                                color: Colors.black54,
+                                color: colors.textSecondary,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -214,8 +218,15 @@ class WeeklyBarChartCard extends StatelessWidget {
 class _LineChartPainter extends CustomPainter {
   final List<ChartPoint> points;
   final Color color;
+  final Color gridColor;
+  final Color dotInnerColor;
 
-  _LineChartPainter({required this.points, required this.color});
+  _LineChartPainter({
+    required this.points,
+    required this.color,
+    required this.gridColor,
+    required this.dotInnerColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -229,7 +240,7 @@ class _LineChartPainter extends CustomPainter {
     final usableH = math.max(1.0, size.height - topPad - bottomPad);
 
     final gridPaint = Paint()
-      ..color = Colors.grey.withValues(alpha: 0.2)
+      ..color = gridColor.withValues(alpha: 0.6)
       ..strokeWidth = 1;
     for (var i = 0; i <= 3; i++) {
       final y = topPad + (usableH * i / 3);
@@ -269,7 +280,7 @@ class _LineChartPainter extends CustomPainter {
         ..close();
 
       final fillPaint = Paint()
-        ..color = color.withValues(alpha: 0.12)
+        ..color = color.withValues(alpha: 0.14)
         ..style = PaintingStyle.fill;
       canvas.drawPath(fillPath, fillPaint);
 
@@ -283,7 +294,7 @@ class _LineChartPainter extends CustomPainter {
     }
 
     final dotPaint = Paint()..color = color;
-    final innerPaint = Paint()..color = Colors.white;
+    final innerPaint = Paint()..color = dotInnerColor;
     for (final pt in offsets) {
       canvas.drawCircle(pt, 5, dotPaint);
       canvas.drawCircle(pt, 2.2, innerPaint);
@@ -292,7 +303,10 @@ class _LineChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _LineChartPainter oldDelegate) {
-    return oldDelegate.points != points || oldDelegate.color != color;
+    return oldDelegate.points != points ||
+        oldDelegate.color != color ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.dotInnerColor != dotInnerColor;
   }
 }
 

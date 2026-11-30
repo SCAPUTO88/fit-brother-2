@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/theme/app_theme.dart';
 import 'workouts_provider.dart';
 
 Future<void> showExerciseMediaDialog({
@@ -67,6 +68,8 @@ class _ExerciseMediaDialogState extends State<_ExerciseMediaDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.fitColors;
+
     return AlertDialog(
       title: Text(widget.exerciseName),
       content: SizedBox(
@@ -87,7 +90,7 @@ class _ExerciseMediaDialogState extends State<_ExerciseMediaDialog> {
                 children: [
                   Text(
                     'Não foi possível carregar a demonstração: ${snapshot.error}',
-                    style: const TextStyle(color: Colors.red),
+                    style: TextStyle(color: colors.danger),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
@@ -120,7 +123,7 @@ class _ExerciseMediaDialogState extends State<_ExerciseMediaDialog> {
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => SelectableText(
                           'URL assinada gerada: ${media.signedUrl}',
-                          style: const TextStyle(fontSize: 12, color: Colors.blue),
+                          style: TextStyle(fontSize: 12, color: colors.info),
                         ),
                       ),
                     )
@@ -129,17 +132,21 @@ class _ExerciseMediaDialogState extends State<_ExerciseMediaDialog> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.blue.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(8),
+                        color: colors.info.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: colors.info.withValues(alpha: 0.35),
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Row(
+                          Row(
                             children: [
-                              Icon(Icons.play_circle_fill, color: Colors.blue),
-                              SizedBox(width: 8),
-                              Expanded(
+                              Icon(Icons.play_circle_fill,
+                                  color: colors.accentText),
+                              const SizedBox(width: 8),
+                              const Expanded(
                                 child: Text(
                                   'URL assinada de vídeo gerada com segurança',
                                   style: TextStyle(fontWeight: FontWeight.bold),
@@ -150,20 +157,27 @@ class _ExerciseMediaDialogState extends State<_ExerciseMediaDialog> {
                           const SizedBox(height: 8),
                           SelectableText(
                             media.signedUrl,
-                            style: const TextStyle(fontSize: 12, color: Colors.blue),
+                            style: TextStyle(fontSize: 12, color: colors.info),
                           ),
                           const SizedBox(height: 8),
                           Text(
                             'Expira em ${media.expiresIn ~/ 60} min.',
-                            style: const TextStyle(fontSize: 12, color: Colors.black54),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colors.textSecondary,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           OutlinedButton.icon(
                             onPressed: () async {
-                              await Clipboard.setData(ClipboardData(text: media.signedUrl));
+                              await Clipboard.setData(
+                                  ClipboardData(text: media.signedUrl));
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('URL copiada para a área de transferência.')),
+                                  const SnackBar(
+                                    content: Text(
+                                        'URL copiada para a área de transferência.'),
+                                  ),
                                 );
                               }
                             },
@@ -189,7 +203,8 @@ class _ExerciseMediaDialogState extends State<_ExerciseMediaDialog> {
                         ),
                   ],
                   if (media.signedUrl.isEmpty && media.instructionsPT.isEmpty)
-                    const Text('Nenhuma mídia ou instrução cadastrada para este exercício.'),
+                    const Text(
+                        'Nenhuma mídia ou instrução cadastrada para este exercício.'),
                 ],
               ),
             );
