@@ -145,3 +145,26 @@ Este arquivo registra os resultados executados ao longo das fases.
   5. **`Flutter (Analyze, Test & Web Build)` (`success`):** `flutter analyze --no-fatal-infos` (sem warnings/errors; `31` `info`s), `flutter test` (`16 tests passed`, incluindo widget tests da `StudentEvolutionScreen` e do `DashboardScreen` operacional do Personal Trainer) e `flutter build web --release` (`✓ Built build/web`).
   6. **`Build (Go & Docker)` (`success`):** compilação estática de `./cmd/api` e build da imagem `docker/Dockerfile`.
 
+---
+
+## Fase 8 — Modernização Visual & PWA (`feat/fase-8-modernizacao-visual-pwa`, 2026-11-30)
+
+- **Ambiente de execução real:** GitHub Actions (`ubuntu-latest`) no repositório `SCAPUTO88/fit-brother-2` (PR `#8`, commit `1f97afd`, workflow run [`46347543612`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/46347543612)).
+- **Resultados verificados na esteira CI (`6/6` jobs aprovados):**
+  1. **`Lint (Go)` (`success`):** `golangci-lint` (`v1.64.8`) e `gofmt -l .` limpos.
+  2. **`Security Scan (Go)` (`success`):** `govulncheck` (`v1.2.0`) com Go `1.26.11` sem vulnerabilidades reportadas.
+  3. **`DevSecOps (Secrets, SAST, SCA & SBOM)` (`success`):**
+     - `Gitleaks` (`8.30.1`): `no leaks found` (~`1.72 MB` analisados).
+     - `Semgrep` (`1.186.0`): `0 findings` em `275` arquivos (`85` regras executadas).
+     - `OSV-Scanner` (`2.7.1`): `0` pacotes vulneráveis conhecidos.
+     - `Trivy`: SBOM CycloneDX publicado como artefato `fit-brother-sbom-cdx` (`9636` bytes); Trivy FS (`CRITICAL,HIGH`) limpo em `gomod` e `pub`.
+  4. **`Test (Go + Postgres)` (`success`):**
+     - `go test -v -race -count=1 ./internal/...` aprovado nos `24` pacotes testáveis (cobertura total de `35.8%` statements).
+     - `go test -v -race -count=1 -timeout 3m -tags integration ./tests/integration/...` aprovado com PostgreSQL 16 (`119.162s` pacote; `TestSecurityBaselinePostgresIntegration` em `118.13s`).
+  5. **`Flutter (Analyze, Test & Web Build)` (`success`):**
+     - `flutter analyze --no-fatal-infos`: sem warnings/errors (`36` `info`s de deprecação SDK).
+     - `flutter test`: `21 tests passed`, incluindo os 5 novos testes de `test/phase8_design_pwa_test.dart` (conformidade WCAG 2.2 AA para Dark/Light tokens incluindo `onStatus`, alternância dinâmica via `ThemeModeToggleButton`, layout desktop sidebar vs mobile drawer no `TrainerScaffold`, layout desktop `NavigationRail` vs mobile `NavigationBar` no `StudentShellScreen` e validações de `web/manifest.json`, `web/index.html`, `web/flutter_bootstrap.js` e `web/sw.js`).
+     - `flutter build web --release`: `✓ Built build/web`.
+  6. **`Build (Go & Docker)` (`success`):** compilação estática de `./cmd/api` e build da imagem `docker/Dockerfile`.
+
+
