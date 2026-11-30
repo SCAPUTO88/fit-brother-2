@@ -110,26 +110,35 @@ jobs:
               (v_trainer_id, 'backup-trainer@synthetic.local', 'Trainer Backup Verify', '$2a$12$syntheticplaceholderhash0000000000000000000000000000', 'TRAINER', true),
               (v_student_user_id, 'backup-student@synthetic.local', 'Student Backup Verify', '$2a$12$syntheticplaceholderhash0000000000000000000000000000', 'STUDENT', true);
 
-            INSERT INTO organizations (id, name, type, owner_user_id)
-            VALUES (v_org_id, 'Studio Backup Verify', 'SOLO', v_trainer_id);
+            INSERT INTO organizations (id, name, slug, type)
+            VALUES (v_org_id, 'Studio Backup Verify', 'studio-backup-verify', 'SOLO');
+
+            INSERT INTO memberships (organization_id, user_id, role, status)
+            VALUES (v_org_id, v_trainer_id, 'OWNER', 'ACTIVE');
 
             INSERT INTO students (id, user_id, trainer_id)
             VALUES (v_student_id, v_student_user_id, v_trainer_id);
 
-            INSERT INTO workout_templates (id, organization_id, trainer_id, title, description)
+            INSERT INTO trainer_student_relationships (organization_id, trainer_user_id, student_id, status)
+            VALUES (v_org_id, v_trainer_id, v_student_id, 'ACTIVE');
+
+            INSERT INTO workout_templates (id, organization_id, trainer_user_id, title, description)
             VALUES (v_template_id, v_org_id, v_trainer_id, 'Treino Backup A', 'Verificacao sintetica');
 
-            INSERT INTO workout_versions (id, template_id, version_number, snapshot_json, created_by)
-            VALUES (v_version_id, v_template_id, 1, '{"sessions":[]}'::jsonb, v_trainer_id);
+            INSERT INTO workout_versions (id, template_id, version_number, title, description, snapshot_structure, published_by_user_id)
+            VALUES (v_version_id, v_template_id, 1, 'Treino Backup A v1', 'Verificacao sintetica', '{"sessions":[]}'::jsonb, v_trainer_id);
 
-            INSERT INTO workout_assignments (id, organization_id, student_id, trainer_id, template_id, version_id, title, is_active)
-            VALUES (v_assignment_id, v_org_id, v_student_id, v_trainer_id, v_template_id, v_version_id, 'Treino Ativo Backup', true);
+            INSERT INTO workout_assignments (id, organization_id, template_id, workout_version_id, student_id, trainer_user_id, status)
+            VALUES (v_assignment_id, v_org_id, v_template_id, v_version_id, v_student_id, v_trainer_id, 'ACTIVE');
 
-            INSERT INTO executed_workout_sessions (id, organization_id, assignment_id, student_id, client_idempotency_key, status)
-            VALUES (v_exec_id, v_org_id, v_assignment_id, v_student_id, 'backup-verify-idem-01', 'COMPLETED');
+            INSERT INTO executed_workout_sessions (id, assignment_id, student_id, client_idempotency_key, day_index, started_at, finished_at)
+            VALUES (v_exec_id, v_assignment_id, v_student_id, 'backup-verify-idem-01', 1, NOW() - INTERVAL '30 minutes', NOW());
 
-            INSERT INTO physical_assessments (id, organization_id, student_id, trainer_id, weight_kg, height_cm)
-            VALUES (v_assess_id, v_org_id, v_student_id, v_trainer_id, 78.5, 178.0);
+            INSERT INTO set_logs (executed_session_id, exercise_name, set_number, reps_done, load_kg, completed)
+            VALUES (v_exec_id, 'Supino Reto', 1, 10, 60.00, true);
+
+            INSERT INTO physical_assessments (id, organization_id, student_id, assessor_user_id, weight_kg, height_cm, bmi)
+            VALUES (v_assess_id, v_org_id, v_student_id, v_trainer_id, 78.50, 178.00, 24.78);
           END $$;
           SQL
 
