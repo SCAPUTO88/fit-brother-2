@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/fit_brother_shells.dart';
 import 'executions_provider.dart';
 
 class StudentHistoryScreen extends ConsumerWidget {
@@ -13,196 +15,206 @@ class StudentHistoryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pending = ref.watch(pendingExecutionsProvider);
     final historyAsync = ref.watch(studentExecutionsProvider);
+    final colors = context.fitColors;
 
     final body = RefreshIndicator(
       onRefresh: () async => ref.invalidate(studentExecutionsProvider),
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: Color(0xFFE4E9EF)),
-            ),
-            child: ListTile(
-              leading: const Icon(Icons.show_chart, color: Colors.teal),
-              title: const Text(
-                'Ver Gráficos de Evolução e PRs',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push('/evolution'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (pending.isNotEmpty) ...[
-            Card(
-              elevation: 0,
-              color: Colors.orange.shade50,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: Colors.orange.shade300),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    const Icon(Icons.cloud_upload_outlined, color: Colors.orange),
-                    Text(
-                      '${pending.length} execução(ões) aguardando sincronização.',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: () async {
-                        final count = await ref
-                            .read(pendingExecutionsProvider.notifier)
-                            .syncPending();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                count > 0
-                                    ? '$count treino(s) sincronizado(s)!'
-                                    : 'Ainda sem conexão com o servidor.',
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.sync),
-                      label: const Text('Sincronizar Agora'),
-                    ),
-                  ],
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Card(
+                child: ListTile(
+                  leading: Icon(Icons.show_chart, color: colors.accentText),
+                  title: const Text(
+                    'Ver Gráficos de Evolução e PRs',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  trailing:
+                      Icon(Icons.chevron_right, color: colors.textSecondary),
+                  onTap: () => context.push('/evolution'),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          historyAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-            error: (err, _) => Center(
-              child: Column(
-                children: [
-                  const Icon(Icons.error_outline, color: Colors.red, size: 42),
-                  const SizedBox(height: 8),
-                  Text('Erro ao carregar histórico: $err'),
-                  const SizedBox(height: 8),
-                  ElevatedButton(
-                    onPressed: () => ref.invalidate(studentExecutionsProvider),
-                    child: const Text('Tentar novamente'),
+              const SizedBox(height: 12),
+              if (pending.isNotEmpty) ...[
+                Card(
+                  color: colors.warning.withValues(alpha: 0.12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(
+                      color: colors.warning.withValues(alpha: 0.45),
+                    ),
                   ),
-                ],
-              ),
-            ),
-            data: (items) {
-              if (items.isEmpty) {
-                return const Padding(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Icon(Icons.cloud_upload_outlined, color: colors.warning),
+                        Text(
+                          '${pending.length} execução(ões) aguardando sincronização.',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        ElevatedButton.icon(
+                          onPressed: () async {
+                            final count = await ref
+                                .read(pendingExecutionsProvider.notifier)
+                                .syncPending();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    count > 0
+                                        ? '$count treino(s) sincronizado(s)!'
+                                        : 'Ainda sem conexão com o servidor.',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.sync),
+                          label: const Text('Sincronizar Agora'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              historyAsync.when(
+                loading: () => const Padding(
                   padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (err, _) => Center(
                   child: Column(
                     children: [
-                      Icon(Icons.history, size: 56, color: Colors.grey),
-                      SizedBox(height: 12),
+                      Icon(Icons.error_outline, color: colors.danger, size: 42),
+                      const SizedBox(height: 8),
                       Text(
-                        'Nenhum treino concluído registrado ainda.',
-                        style: TextStyle(color: Colors.black54),
+                        'Erro ao carregar histórico: $err',
+                        style: TextStyle(color: colors.danger),
+                      ),
+                      const SizedBox(height: 8),
+                      ElevatedButton(
+                        onPressed: () =>
+                            ref.invalidate(studentExecutionsProvider),
+                        child: const Text('Tentar novamente'),
                       ),
                     ],
                   ),
-                );
-              }
-              return Column(
-                children: items.map((item) {
-                  return Card(
-                    elevation: 0,
-                    margin: const EdgeInsets.only(bottom: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: Color(0xFFE4E9EF)),
-                    ),
-                    child: ExpansionTile(
-                      title: Text(
-                        item.sessionTitle.isNotEmpty
-                            ? item.sessionTitle
-                            : item.assignmentTitle,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                data: (items) {
+                  if (items.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 48),
+                      child: Column(
+                        children: [
+                          Icon(Icons.history,
+                              size: 56, color: colors.textSecondary),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Nenhum treino concluído registrado ainda.',
+                            style: TextStyle(color: colors.textSecondary),
+                          ),
+                        ],
                       ),
-                      subtitle: Text(
-                        '${item.assignmentTitle} v${item.versionNumber} • '
-                        '${item.completedSetsCount} séries • '
-                        '${item.totalVolumeKg.toStringAsFixed(0)} kg'
-                        '${item.rpe != null ? ' • RPE ${item.rpe}' : ''}',
-                      ),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                    );
+                  }
+                  return Column(
+                    children: items.map((item) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Card(
+                          child: ExpansionTile(
+                            title: Text(
+                              item.sessionTitle.isNotEmpty
+                                  ? item.sessionTitle
+                                  : item.assignmentTitle,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Text(
+                              '${item.assignmentTitle} v${item.versionNumber} • '
+                              '${item.completedSetsCount} séries • '
+                              '${item.totalVolumeKg.toStringAsFixed(0)} kg'
+                              '${item.rpe != null ? ' • RPE ${item.rpe}' : ''}',
+                              style: TextStyle(color: colors.textSecondary),
+                            ),
                             children: [
-                              if (item.setLogs.isNotEmpty) ...[
-                                const Text(
-                                  'Séries Registradas',
-                                  style: TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                                const SizedBox(height: 6),
-                                ...item.setLogs.map(
-                                  (sl) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    child: Text(
-                                      '• ${sl.exerciseName} (Série ${sl.setNumber}): '
-                                      '${sl.loadKg} kg × ${sl.repsDone} reps'
-                                      '${sl.completed ? ' ✓' : ' (pendente)'}',
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (item.setLogs.isNotEmpty) ...[
+                                      const Text(
+                                        'Séries Registradas',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.w600),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      ...item.setLogs.map(
+                                        (sl) => Padding(
+                                          padding:
+                                              const EdgeInsets.only(bottom: 4),
+                                          child: Text(
+                                            '• ${sl.exerciseName} (Série ${sl.setNumber}): '
+                                            '${sl.loadKg} kg × ${sl.repsDone} reps'
+                                            '${sl.completed ? ' ✓' : ' (pendente)'}',
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 8),
+                                    if (item.feedback != null)
+                                      Text(
+                                        'Feedback: ${item.feedback!.difficultyRating}/5 ★'
+                                        '${item.feedback!.comment.isNotEmpty ? ' — "${item.feedback!.comment}"' : ''}',
+                                        style: TextStyle(
+                                            color: colors.textPrimary),
+                                      ),
+                                    const SizedBox(height: 8),
+                                    OutlinedButton.icon(
+                                      onPressed: () =>
+                                          _openFeedbackDialog(context, ref, item),
+                                      icon: const Icon(
+                                          Icons.rate_review_outlined,
+                                          size: 18),
+                                      label: Text(
+                                        item.feedback == null
+                                            ? 'Enviar Feedback'
+                                            : 'Atualizar Feedback',
+                                      ),
                                     ),
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 8),
-                              if (item.feedback != null)
-                                Text(
-                                  'Feedback: ${item.feedback!.difficultyRating}/5 ★'
-                                  '${item.feedback!.comment.isNotEmpty ? ' — "${item.feedback!.comment}"' : ''}',
-                                  style: const TextStyle(color: Colors.black87),
-                                ),
-                              const SizedBox(height: 8),
-                              OutlinedButton.icon(
-                                onPressed: () =>
-                                    _openFeedbackDialog(context, ref, item),
-                                icon: const Icon(Icons.rate_review_outlined, size: 18),
-                                label: Text(
-                                  item.feedback == null
-                                      ? 'Enviar Feedback'
-                                      : 'Atualizar Feedback',
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
+                      );
+                    }).toList(),
                   );
-                }).toList(),
-              );
-            },
+                },
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
 
     if (embedded) return body;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
       appBar: AppBar(
         title: const Text('Histórico de Treinos'),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 1,
+        actions: const [ThemeModeToggleButton()],
       ),
       body: body,
     );
@@ -243,7 +255,6 @@ class StudentHistoryScreen extends ConsumerWidget {
                 controller: commentCtrl,
                 decoration: const InputDecoration(
                   labelText: 'Comentário',
-                  border: OutlineInputBorder(),
                 ),
                 maxLines: 3,
               ),

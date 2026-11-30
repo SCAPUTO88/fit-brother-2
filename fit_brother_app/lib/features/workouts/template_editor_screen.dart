@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/fit_brother_shells.dart';
 import '../catalog/catalog_provider.dart';
 import '../students/students_provider.dart';
 import 'workouts_provider.dart';
@@ -63,6 +65,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   }
 
   Future<String?> _saveDraft() async {
+    final colors = context.fitColors;
     if (!_formKey.currentState!.validate()) return null;
     setState(() => _saving = true);
     try {
@@ -92,9 +95,12 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Rascunho salvo! Versões publicadas anteriores permanecem intactas.'),
-            backgroundColor: Colors.green,
+          SnackBar(
+            content: Text(
+              'Rascunho salvo! Versões publicadas anteriores permanecem intactas.',
+              style: TextStyle(color: colors.onStatus),
+            ),
+            backgroundColor: colors.success,
           ),
         );
       }
@@ -102,7 +108,13 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao salvar template: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(
+              'Erro ao salvar template: $e',
+              style: TextStyle(color: colors.onStatus),
+            ),
+            backgroundColor: colors.danger,
+          ),
         );
       }
       return null;
@@ -112,20 +124,26 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   }
 
   Future<void> _publishNewVersion() async {
+    final colors = context.fitColors;
     final id = await _saveDraft();
     if (id == null) return;
     setState(() => _saving = true);
     try {
-      final ver = await ref.read(workoutBuilderServiceProvider).publishVersion(id);
-      final refreshed = await ref.read(workoutBuilderServiceProvider).getTemplate(id);
+      final ver =
+          await ref.read(workoutBuilderServiceProvider).publishVersion(id);
+      final refreshed =
+          await ref.read(workoutBuilderServiceProvider).getTemplate(id);
       if (mounted) {
         setState(() {
           _versions = refreshed.versions;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Snapshot v${ver.versionNumber} publicado com sucesso!'),
-            backgroundColor: Colors.green,
+            content: Text(
+              'Snapshot v${ver.versionNumber} publicado com sucesso!',
+              style: TextStyle(color: colors.onStatus),
+            ),
+            backgroundColor: colors.success,
           ),
         );
       }
@@ -133,7 +151,13 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao publicar versão: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(
+              'Erro ao publicar versão: $e',
+              style: TextStyle(color: colors.onStatus),
+            ),
+            backgroundColor: colors.danger,
+          ),
         );
       }
     } finally {
@@ -142,14 +166,18 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
   }
 
   Future<void> _assignToStudent() async {
+    final colors = context.fitColors;
     final id = await _saveDraft();
     if (id == null || !mounted) return;
 
-    final students = await ref.read(studentsProvider.future).catchError((_) => <StudentSummary>[]);
+    final students = await ref
+        .read(studentsProvider.future)
+        .catchError((_) => <StudentSummary>[]);
     if (!mounted) return;
     if (students.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nenhum aluno ativo disponível para atribuição.')),
+        const SnackBar(
+            content: Text('Nenhum aluno ativo disponível para atribuição.')),
       );
       return;
     }
@@ -169,11 +197,11 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                 DropdownButtonFormField<String>(
                   decoration: const InputDecoration(
                     labelText: 'Selecionar Aluno',
-                    border: OutlineInputBorder(),
                   ),
                   initialValue: selectedStudentId,
                   items: students
-                      .map((s) => DropdownMenuItem(value: s.id, child: Text(s.fullName)))
+                      .map((s) =>
+                          DropdownMenuItem(value: s.id, child: Text(s.fullName)))
                       .toList(),
                   onChanged: (v) => setLocal(() => selectedStudentId = v),
                 ),
@@ -182,16 +210,20 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                   controller: notesCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Observações (opcional)',
-                    border: OutlineInputBorder(),
                   ),
                 ),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
             ElevatedButton(
-              onPressed: selectedStudentId == null ? null : () => Navigator.pop(ctx, true),
+              onPressed: selectedStudentId == null
+                  ? null
+                  : () => Navigator.pop(ctx, true),
               child: const Text('Confirmar Atribuição'),
             ),
           ],
@@ -205,18 +237,22 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     }
 
     try {
-      final out = await ref.read(workoutBuilderServiceProvider).assignTemplate(
-            id,
-            studentId: selectedStudentId!,
-            notes: notesCtrl.text.trim(),
-          );
+      final out =
+          await ref.read(workoutBuilderServiceProvider).assignTemplate(
+                id,
+                studentId: selectedStudentId!,
+                notes: notesCtrl.text.trim(),
+              );
       ref.invalidate(workoutAssignmentsProvider);
       ref.invalidate(workoutTemplatesProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Atribuído v${out.summary.versionNumber} para ${out.summary.studentName}!'),
-            backgroundColor: Colors.green,
+            content: Text(
+              'Atribuído v${out.summary.versionNumber} para ${out.summary.studentName}!',
+              style: TextStyle(color: colors.onStatus),
+            ),
+            backgroundColor: colors.success,
           ),
         );
         context.pop();
@@ -224,7 +260,13 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao atribuir: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(
+              'Erro ao atribuir: $e',
+              style: TextStyle(color: colors.onStatus),
+            ),
+            backgroundColor: colors.danger,
+          ),
         );
       }
     } finally {
@@ -250,7 +292,6 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                   decoration: const InputDecoration(
                     hintText: 'Buscar por nome em PT-BR...',
                     prefixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
                   ),
                   onChanged: (v) => setLocal(() => query = v),
                 ),
@@ -259,17 +300,20 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                   child: FutureBuilder<CatalogSearchResult>(
                     future: ref
                         .read(catalogServiceProvider)
-                        .searchExercises(CatalogSearchQuery(query: query, limit: 25)),
+                        .searchExercises(
+                            CatalogSearchQuery(query: query, limit: 25)),
                     builder: (context, snap) {
                       if (snap.connectionState == ConnectionState.waiting) {
                         return const Center(child: CircularProgressIndicator());
                       }
                       if (snap.hasError) {
-                        return Center(child: Text('Erro ao buscar: ${snap.error}'));
+                        return Center(
+                            child: Text('Erro ao buscar: ${snap.error}'));
                       }
                       final items = snap.data?.items ?? const [];
                       if (items.isEmpty) {
-                        return const Center(child: Text('Nenhum exercício encontrado.'));
+                        return const Center(
+                            child: Text('Nenhum exercício encontrado.'));
                       }
                       return ListView.builder(
                         itemCount: items.length,
@@ -277,7 +321,8 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                           final ex = items[idx];
                           return ListTile(
                             title: Text(ex.namePT),
-                            subtitle: Text('${ex.primaryMusclePT} • ${ex.equipmentPT}'),
+                            subtitle:
+                                Text('${ex.primaryMusclePT} • ${ex.equipmentPT}'),
                             trailing: ex.isCustom
                                 ? const Chip(label: Text('Custom'))
                                 : null,
@@ -292,7 +337,10 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Fechar'),
+            ),
           ],
         ),
       ),
@@ -338,7 +386,8 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
     });
   }
 
-  Future<BuilderExerciseItem?> _showExerciseParamsDialog(BuilderExerciseItem initial) {
+  Future<BuilderExerciseItem?> _showExerciseParamsDialog(
+      BuilderExerciseItem initial) {
     final nameCtrl = TextEditingController(text: initial.name);
     final setsCtrl = TextEditingController(text: '${initial.sets}');
     final repsCtrl = TextEditingController(text: initial.reps);
@@ -359,7 +408,6 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                   controller: nameCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Nome do exercício',
-                    border: OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -371,7 +419,6 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
                           labelText: 'Séries',
-                          border: OutlineInputBorder(),
                         ),
                       ),
                     ),
@@ -381,7 +428,6 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                         controller: repsCtrl,
                         decoration: const InputDecoration(
                           labelText: 'Repetições',
-                          border: OutlineInputBorder(),
                         ),
                       ),
                     ),
@@ -392,7 +438,6 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
                           labelText: 'Descanso (s)',
-                          border: OutlineInputBorder(),
                         ),
                       ),
                     ),
@@ -403,7 +448,6 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
                   controller: notesCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Observações técnicas (opcional)',
-                    border: OutlineInputBorder(),
                   ),
                   maxLines: 2,
                 ),
@@ -412,7 +456,10 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
           ElevatedButton(
             onPressed: () {
               final name = nameCtrl.text.trim();
@@ -437,34 +484,39 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.fitColors;
+
     if (widget.templateId != null && !_loaded) {
-      final detailAsync = ref.watch(workoutTemplateDetailProvider(widget.templateId!));
+      final detailAsync =
+          ref.watch(workoutTemplateDetailProvider(widget.templateId!));
       return Scaffold(
-        appBar: AppBar(title: const Text('Editor de Template')),
+        appBar: AppBar(
+          title: const Text('Editor de Template'),
+          actions: const [ThemeModeToggleButton()],
+        ),
         body: detailAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (err, _) => Center(child: Text('Erro ao carregar template: $err')),
+          error: (err, _) =>
+              Center(child: Text('Erro ao carregar template: $err')),
           data: (detail) {
             _populateFromDetail(detail);
-            return _buildBody();
+            return _buildBody(colors);
           },
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
       appBar: AppBar(
-        title: Text(widget.templateId == null ? 'Novo Template' : 'Editar Template'),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 1,
+        title: Text(
+            widget.templateId == null ? 'Novo Template' : 'Editar Template'),
+        actions: const [ThemeModeToggleButton()],
       ),
-      body: _buildBody(),
+      body: _buildBody(colors),
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(FitBrotherColors colors) {
     const dayNames = [
       'Domingo',
       'Segunda-feira',
@@ -475,268 +527,302 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen> {
       'Sábado',
     ];
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: Color(0xFFE4E9EF)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 980),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        TextFormField(
+                          controller: _titleController,
+                          decoration: const InputDecoration(
+                            labelText: 'Título do Template',
+                          ),
+                          validator: (v) => v == null || v.trim().length < 3
+                              ? 'Mínimo 3 caracteres'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _goalController,
+                          decoration: const InputDecoration(
+                            labelText: 'Objetivo (ex: Hipertrofia, Força)',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _descController,
+                          decoration: const InputDecoration(
+                            labelText: 'Descrição geral',
+                          ),
+                          maxLines: 2,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    TextFormField(
-                      controller: _titleController,
-                      decoration: const InputDecoration(
-                        labelText: 'Título do Template',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (v) =>
-                          v == null || v.trim().length < 3 ? 'Mínimo 3 caracteres' : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _goalController,
-                      decoration: const InputDecoration(
-                        labelText: 'Objetivo (ex: Hipertrofia, Força)',
-                        border: OutlineInputBorder(),
+                    Text(
+                      'Sessões do Treino',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: colors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _descController,
-                      decoration: const InputDecoration(
-                        labelText: 'Descrição geral',
-                        border: OutlineInputBorder(),
-                      ),
-                      maxLines: 2,
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          final letter =
+                              String.fromCharCode(65 + (_sessions.length % 26));
+                          _sessions.add(
+                            BuilderSessionItem(
+                              title: 'Treino $letter',
+                              dayOfWeek: (_sessions.length + 1) % 7,
+                            ),
+                          );
+                        });
+                      },
+                      icon: const Icon(Icons.add),
+                      label: const Text('Adicionar Sessão'),
                     ),
                   ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                const Text(
-                  'Sessões do Treino',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      final letter = String.fromCharCode(65 + (_sessions.length % 26));
-                      _sessions.add(
-                        BuilderSessionItem(
-                          title: 'Treino $letter',
-                          dayOfWeek: (_sessions.length + 1) % 7,
-                        ),
-                      );
-                    });
-                  },
-                  icon: const Icon(Icons.add),
-                  label: const Text('Adicionar Sessão'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ..._sessions.asMap().entries.map((entry) {
-              final sIdx = entry.key;
-              final sess = entry.value;
-              return Card(
-                elevation: 0,
-                margin: const EdgeInsets.only(bottom: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: Color(0xFFE4E9EF)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 10,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          SizedBox(
-                            width: 240,
-                            child: TextFormField(
-                              initialValue: sess.title,
-                              decoration: const InputDecoration(
-                                labelText: 'Nome da Sessão',
-                                border: OutlineInputBorder(),
-                              ),
-                              onChanged: (v) {
-                                _sessions[sIdx] = _sessions[sIdx].copyWith(title: v);
-                              },
-                            ),
-                          ),
-                          SizedBox(
-                            width: 190,
-                            child: DropdownButtonFormField<int>(
-                              decoration: const InputDecoration(
-                                labelText: 'Dia da semana',
-                                border: OutlineInputBorder(),
-                              ),
-                              initialValue: sess.dayOfWeek,
-                              items: List.generate(
-                                7,
-                                (i) => DropdownMenuItem(value: i, child: Text(dayNames[i])),
-                              ),
-                              onChanged: (val) {
-                                if (val != null) {
-                                  setState(() {
-                                    _sessions[sIdx] = _sessions[sIdx].copyWith(dayOfWeek: val);
-                                  });
-                                }
-                              },
-                            ),
-                          ),
-                          if (_sessions.length > 1)
-                            IconButton(
-                              tooltip: 'Remover sessão',
-                              icon: const Icon(Icons.delete_outline, color: Colors.red),
-                              onPressed: () {
-                                setState(() {
-                                  _sessions.removeAt(sIdx);
-                                });
-                              },
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      if (sess.exercises.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8),
-                          child: Text(
-                            'Nenhum exercício nesta sessão ainda.',
-                            style: TextStyle(color: Colors.black54),
-                          ),
-                        )
-                      else
-                        ...sess.exercises.asMap().entries.map((exEntry) {
-                          final eIdx = exEntry.key;
-                          final ex = exEntry.value;
-                          return ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: CircleAvatar(
-                              radius: 14,
-                              backgroundColor: Colors.blue.shade50,
-                              child: Text('${eIdx + 1}', style: const TextStyle(color: Colors.blue)),
-                            ),
-                            title: Text(ex.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                            subtitle: Text('${ex.sets}x ${ex.reps} • ${ex.restSeconds}s descanso'),
-                            trailing: Wrap(
-                              spacing: 4,
+                const SizedBox(height: 12),
+                ..._sessions.asMap().entries.map((entry) {
+                  final sIdx = entry.key;
+                  final sess = entry.value;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 10,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                if (eIdx > 0)
+                                SizedBox(
+                                  width: 240,
+                                  child: TextFormField(
+                                    initialValue: sess.title,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Nome da Sessão',
+                                    ),
+                                    onChanged: (v) {
+                                      _sessions[sIdx] =
+                                          _sessions[sIdx].copyWith(title: v);
+                                    },
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 190,
+                                  child: DropdownButtonFormField<int>(
+                                    decoration: const InputDecoration(
+                                      labelText: 'Dia da semana',
+                                    ),
+                                    initialValue: sess.dayOfWeek,
+                                    items: List.generate(
+                                      7,
+                                      (i) => DropdownMenuItem(
+                                          value: i, child: Text(dayNames[i])),
+                                    ),
+                                    onChanged: (val) {
+                                      if (val != null) {
+                                        setState(() {
+                                          _sessions[sIdx] = _sessions[sIdx]
+                                              .copyWith(dayOfWeek: val);
+                                        });
+                                      }
+                                    },
+                                  ),
+                                ),
+                                if (_sessions.length > 1)
                                   IconButton(
-                                    icon: const Icon(Icons.arrow_upward, size: 18),
-                                    tooltip: 'Mover acima',
+                                    tooltip: 'Remover sessão',
+                                    icon: Icon(Icons.delete_outline,
+                                        color: colors.danger),
                                     onPressed: () {
                                       setState(() {
-                                        final list = List<BuilderExerciseItem>.from(sess.exercises);
-                                        final item = list.removeAt(eIdx);
-                                        list.insert(eIdx - 1, item);
-                                        _sessions[sIdx] = sess.copyWith(exercises: list);
+                                        _sessions.removeAt(sIdx);
                                       });
                                     },
                                   ),
-                                IconButton(
-                                  icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
-                                  tooltip: 'Remover exercício',
-                                  onPressed: () {
-                                    setState(() {
-                                      final list = List<BuilderExerciseItem>.from(sess.exercises);
-                                      list.removeAt(eIdx);
-                                      _sessions[sIdx] = sess.copyWith(exercises: list);
-                                    });
-                                  },
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            if (sess.exercises.isEmpty)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 8),
+                                child: Text(
+                                  'Nenhum exercício nesta sessão ainda.',
+                                  style: TextStyle(color: colors.textSecondary),
+                                ),
+                              )
+                            else
+                              ...sess.exercises.asMap().entries.map((exEntry) {
+                                final eIdx = exEntry.key;
+                                final ex = exEntry.value;
+                                return ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: CircleAvatar(
+                                    radius: 14,
+                                    backgroundColor: colors.accent,
+                                    foregroundColor: colors.onAccent,
+                                    child: Text(
+                                      '${eIdx + 1}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                  title: Text(ex.name,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w600)),
+                                  subtitle: Text(
+                                      '${ex.sets}x ${ex.reps} • ${ex.restSeconds}s descanso'),
+                                  trailing: Wrap(
+                                    spacing: 4,
+                                    children: [
+                                      if (eIdx > 0)
+                                        IconButton(
+                                          icon: const Icon(Icons.arrow_upward,
+                                              size: 18),
+                                          tooltip: 'Mover acima',
+                                          onPressed: () {
+                                            setState(() {
+                                              final list =
+                                                  List<BuilderExerciseItem>.from(
+                                                      sess.exercises);
+                                              final item = list.removeAt(eIdx);
+                                              list.insert(eIdx - 1, item);
+                                              _sessions[sIdx] = sess.copyWith(
+                                                  exercises: list);
+                                            });
+                                          },
+                                        ),
+                                      IconButton(
+                                        icon: Icon(Icons.delete_outline,
+                                            size: 18, color: colors.danger),
+                                        tooltip: 'Remover exercício',
+                                        onPressed: () {
+                                          setState(() {
+                                            final list =
+                                                List<BuilderExerciseItem>.from(
+                                                    sess.exercises);
+                                            list.removeAt(eIdx);
+                                            _sessions[sIdx] = sess.copyWith(
+                                                exercises: list);
+                                          });
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      _addExerciseFromCatalog(sIdx),
+                                  icon: const Icon(Icons.menu_book, size: 18),
+                                  label: const Text('Adicionar do Catálogo'),
+                                ),
+                                TextButton.icon(
+                                  onPressed: () => _addFreeExercise(sIdx),
+                                  icon: const Icon(Icons.add_circle_outline,
+                                      size: 18),
+                                  label: const Text('Exercício Livre'),
                                 ),
                               ],
                             ),
-                          );
-                        }),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: () => _addExerciseFromCatalog(sIdx),
-                            icon: const Icon(Icons.menu_book, size: 18),
-                            label: const Text('Adicionar do Catálogo'),
-                          ),
-                          TextButton.icon(
-                            onPressed: () => _addFreeExercise(sIdx),
-                            icon: const Icon(Icons.add_circle_outline, size: 18),
-                            label: const Text('Exercício Livre'),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ],
+                    ),
+                  );
+                }),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: _saving ? null : _saveDraft,
+                      icon: const Icon(Icons.save_outlined),
+                      label:
+                          Text(_saving ? 'Salvando...' : 'Salvar Rascunho'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _saving ? null : _publishNewVersion,
+                      icon: const Icon(Icons.publish),
+                      label: const Text('Publicar Nova Versão'),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: _saving ? null : _assignToStudent,
+                      icon: const Icon(Icons.person_add),
+                      label: const Text('Atribuir a Aluno'),
+                    ),
+                  ],
+                ),
+                if (_versions.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  const Text(
+                    'Histórico de Versões Publicadas (Imutáveis)',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
-                ),
-              );
-            }),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                ElevatedButton.icon(
-                  onPressed: _saving ? null : _saveDraft,
-                  icon: const Icon(Icons.save_outlined),
-                  label: Text(_saving ? 'Salvando...' : 'Salvar Rascunho'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _saving ? null : _publishNewVersion,
-                  icon: const Icon(Icons.publish),
-                  label: const Text('Publicar Nova Versão'),
-                ),
-                ElevatedButton.icon(
-                  onPressed: _saving ? null : _assignToStudent,
-                  icon: const Icon(Icons.person_add),
-                  label: const Text('Atribuir a Aluno'),
-                ),
+                  const SizedBox(height: 8),
+                  ..._versions.map(
+                    (v) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Card(
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor:
+                                colors.success.withValues(alpha: 0.14),
+                            child: Text(
+                              'v${v.versionNumber}',
+                              style: TextStyle(
+                                color: colors.success,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          title: Text(v.title),
+                          subtitle: Text(
+                              '${v.sessionCount} sessões • Publicada em ${v.publishedAt}'),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
-            if (_versions.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              const Text(
-                'Histórico de Versões Publicadas (Imutáveis)',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              ..._versions.map(
-                (v) => Card(
-                  elevation: 0,
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: Colors.green.shade50,
-                      child: Text('v${v.versionNumber}', style: const TextStyle(color: Colors.green)),
-                    ),
-                    title: Text(v.title),
-                    subtitle: Text('${v.sessionCount} sessões • Publicada em ${v.publishedAt}'),
-                  ),
-                ),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

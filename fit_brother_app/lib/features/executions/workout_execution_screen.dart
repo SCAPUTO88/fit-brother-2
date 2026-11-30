@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/fit_brother_shells.dart';
 import '../workouts/workout_media_dialog.dart';
 import '../workouts/workouts_provider.dart';
 import 'executions_provider.dart';
@@ -81,7 +83,8 @@ class _WorkoutExecutionScreenState
         .where((k) => !currentKeys.contains(k))
         .toList();
     for (final key in staleKeys) {
-      for (final r in _setRowsByExercise.remove(key) ?? const <_EditableSetRow>[]) {
+      for (final r
+          in _setRowsByExercise.remove(key) ?? const <_EditableSetRow>[]) {
         r.dispose();
       }
     }
@@ -161,6 +164,7 @@ class _WorkoutExecutionScreenState
     WorkoutAssignmentDetail detail,
     BuilderSessionItem session,
   ) async {
+    final colors = context.fitColors;
     final setLogs = <SetLogEntry>[];
     for (final ex in session.exercises) {
       final rows = _setRowsByExercise[ex.id] ?? const <_EditableSetRow>[];
@@ -214,11 +218,12 @@ class _WorkoutExecutionScreenState
           _queuedOffline = true;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
               'Sem conexão: treino salvo na fila offline para sincronização segura.',
+              style: TextStyle(color: colors.onStatus),
             ),
-            backgroundColor: Colors.orange,
+            backgroundColor: colors.warning,
           ),
         );
         return;
@@ -230,8 +235,9 @@ class _WorkoutExecutionScreenState
             result.idempotentReplay
                 ? 'Execução já sincronizada anteriormente.'
                 : 'Treino registrado com sucesso!',
+            style: TextStyle(color: colors.onStatus),
           ),
-          backgroundColor: Colors.green,
+          backgroundColor: colors.success,
         ),
       );
       final router = GoRouter.maybeOf(context);
@@ -256,13 +262,19 @@ class _WorkoutExecutionScreenState
           : const <String, dynamic>{};
       final msg = body['error'] as String? ?? 'Falha ao enviar treino.';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg), backgroundColor: Colors.red),
+        SnackBar(
+          content: Text(msg, style: TextStyle(color: colors.onStatus)),
+          backgroundColor: colors.danger,
+        ),
       );
       setState(() => _submitting = false);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erro: $e'), backgroundColor: Colors.red),
+        SnackBar(
+          content: Text('Erro: $e', style: TextStyle(color: colors.onStatus)),
+          backgroundColor: colors.danger,
+        ),
       );
       setState(() => _submitting = false);
     }
@@ -272,14 +284,13 @@ class _WorkoutExecutionScreenState
   Widget build(BuildContext context) {
     final detailAsync =
         ref.watch(workoutAssignmentDetailProvider(widget.assignmentId));
+    final colors = context.fitColors;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: colors.background,
       appBar: AppBar(
         title: const Text('Executar Treino'),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 1,
+        actions: const [ThemeModeToggleButton()],
       ),
       body: detailAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -289,12 +300,12 @@ class _WorkoutExecutionScreenState
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                Icon(Icons.error_outline, color: colors.danger, size: 48),
                 const SizedBox(height: 12),
                 Text(
                   'Erro ao carregar ficha:\n$err',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.red),
+                  style: TextStyle(color: colors.danger),
                 ),
                 const SizedBox(height: 12),
                 ElevatedButton(
@@ -317,79 +328,90 @@ class _WorkoutExecutionScreenState
           final selectedSession = _resolveSession(detail.sessions);
           _initSessionRows(selectedSession);
 
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (_queuedOffline) ...[
-                Card(
-                  color: Colors.orange.shade50,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: Colors.orange.shade300),
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 920),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (_queuedOffline) ...[
+                    Card(
+                      color: colors.warning.withValues(alpha: 0.12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: colors.warning.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Wrap(
+                          spacing: 12,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Icon(Icons.cloud_off, color: colors.warning),
+                            Text(
+                              'Treino salvo na fila offline (chave $_idempotencyKey).',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            ElevatedButton.icon(
+                              onPressed: _submitting
+                                  ? null
+                                  : () =>
+                                      _submitExecution(detail, selectedSession),
+                              icon: const Icon(Icons.sync),
+                              label: const Text('Reenviar Agora'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  _buildHeaderCard(context, detail, selectedSession),
+                  const SizedBox(height: 12),
+                  _buildRestTimerCard(context),
+                  const SizedBox(height: 12),
+                  ...selectedSession.exercises.map(
+                    (ex) => _buildExerciseCard(context, ex),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Wrap(
-                      spacing: 12,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        const Icon(Icons.cloud_off, color: Colors.orange),
-                        Text(
-                          'Treino salvo na fila offline (chave $_idempotencyKey).',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                  const SizedBox(height: 12),
+                  _buildFeedbackCard(context),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 52,
+                    child: ElevatedButton.icon(
+                      key: const Key('finish_workout_button'),
+                      onPressed: _submitting
+                          ? null
+                          : () => _submitExecution(detail, selectedSession),
+                      icon: _submitting
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: colors.onAccent,
+                              ),
+                            )
+                          : const Icon(Icons.check_circle),
+                      label: Text(
+                        _submitting
+                            ? 'Salvando treino...'
+                            : 'Concluir Treino',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
                         ),
-                        ElevatedButton.icon(
-                          onPressed: _submitting
-                              ? null
-                              : () => _submitExecution(detail, selectedSession),
-                          icon: const Icon(Icons.sync),
-                          label: const Text('Reenviar Agora'),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
-              ],
-              _buildHeaderCard(detail, selectedSession),
-              const SizedBox(height: 12),
-              _buildRestTimerCard(),
-              const SizedBox(height: 12),
-              ...selectedSession.exercises.map(
-                (ex) => _buildExerciseCard(ex),
+                  const SizedBox(height: 24),
+                ],
               ),
-              const SizedBox(height: 12),
-              _buildFeedbackCard(),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 52,
-                child: ElevatedButton.icon(
-                  key: const Key('finish_workout_button'),
-                  onPressed: _submitting
-                      ? null
-                      : () => _submitExecution(detail, selectedSession),
-                  icon: _submitting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.check_circle),
-                  label: Text(
-                    _submitting
-                        ? 'Salvando treino...'
-                        : 'Concluir Treino',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-            ],
+            ),
           );
         },
       ),
@@ -402,7 +424,8 @@ class _WorkoutExecutionScreenState
         if (s.id == _selectedSessionId) return s;
       }
     }
-    if (widget.initialSessionId != null && widget.initialSessionId!.isNotEmpty) {
+    if (widget.initialSessionId != null &&
+        widget.initialSessionId!.isNotEmpty) {
       for (final s in sessions) {
         if (s.id == widget.initialSessionId) {
           _selectedSessionId = s.id;
@@ -422,15 +445,13 @@ class _WorkoutExecutionScreenState
   }
 
   Widget _buildHeaderCard(
+    BuildContext context,
     WorkoutAssignmentDetail detail,
     BuilderSessionItem activeSession,
   ) {
+    final colors = context.fitColors;
+
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE4E9EF)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -443,15 +464,13 @@ class _WorkoutExecutionScreenState
               children: [
                 Text(
                   detail.summary.templateTitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
+                    color: colors.textPrimary,
                   ),
                 ),
-                Chip(
-                  label: Text('v${detail.summary.versionNumber}'),
-                  backgroundColor: Colors.blue.withValues(alpha: 0.1),
-                ),
+                Chip(label: Text('v${detail.summary.versionNumber}')),
               ],
             ),
             if (detail.sessions.length > 1) ...[
@@ -477,9 +496,9 @@ class _WorkoutExecutionScreenState
               const SizedBox(height: 4),
               Text(
                 activeSession.title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
-                  color: Colors.black54,
+                  color: colors.textSecondary,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -490,14 +509,15 @@ class _WorkoutExecutionScreenState
     );
   }
 
-  Widget _buildRestTimerCard() {
+  Widget _buildRestTimerCard(BuildContext context) {
+    final colors = context.fitColors;
+
     return Card(
-      elevation: 0,
-      color: Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         side: BorderSide(
-          color: _timerRunning ? Colors.blue : const Color(0xFFE4E9EF),
+          color: _timerRunning ? colors.accentText : colors.border,
+          width: _timerRunning ? 1.6 : 1,
         ),
       ),
       child: Padding(
@@ -511,14 +531,18 @@ class _WorkoutExecutionScreenState
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Row(
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.timer_outlined, color: Colors.blue),
-                    SizedBox(width: 8),
+                    Icon(Icons.timer_outlined, color: colors.accentText),
+                    const SizedBox(width: 8),
                     Text(
                       'Cronômetro de Descanso',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: colors.textPrimary,
+                      ),
                     ),
                   ],
                 ),
@@ -527,8 +551,10 @@ class _WorkoutExecutionScreenState
                   key: const Key('rest_timer_display'),
                   style: TextStyle(
                     fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                    color: _restRemainingSeconds == 0 ? Colors.green : Colors.blue,
+                    fontWeight: FontWeight.w800,
+                    color: _restRemainingSeconds == 0
+                        ? colors.success
+                        : colors.accentText,
                   ),
                 ),
               ],
@@ -577,163 +603,161 @@ class _WorkoutExecutionScreenState
     );
   }
 
-  Widget _buildExerciseCard(BuilderExerciseItem ex) {
+  Widget _buildExerciseCard(BuildContext context, BuilderExerciseItem ex) {
+    final colors = context.fitColors;
     final rows = _setRowsByExercise[ex.id] ?? <_EditableSetRow>[];
     final canShowDemo = ex.hasMedia ||
         (ex.catalogExerciseId != null && ex.catalogExerciseId!.isNotEmpty) ||
         (ex.legacyExerciseId != null && ex.legacyExerciseId!.isNotEmpty);
 
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE4E9EF)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  ex.name,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                if (canShowDemo)
-                  TextButton.icon(
-                    onPressed: () => showExerciseMediaDialog(
-                      context: context,
-                      ref: ref,
-                      exerciseName: ex.name,
-                      legacyExerciseId: ex.legacyExerciseId,
-                      catalogExerciseId: ex.catalogExerciseId,
-                      mediaId: ex.mediaId,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    ex.name,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: colors.textPrimary,
                     ),
-                    icon: const Icon(Icons.play_circle_fill, size: 18),
-                    label: const Text('Demonstração'),
                   ),
-              ],
-            ),
-            Text(
-              'Alvo: ${ex.sets} séries x ${ex.reps} rep. • Descanso ${ex.restSeconds}s',
-              style: const TextStyle(color: Colors.black54, fontSize: 13),
-            ),
-            if (ex.notes.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                ex.notes,
-                style: const TextStyle(color: Colors.black54, fontSize: 12),
+                  if (canShowDemo)
+                    TextButton.icon(
+                      onPressed: () => showExerciseMediaDialog(
+                        context: context,
+                        ref: ref,
+                        exerciseName: ex.name,
+                        legacyExerciseId: ex.legacyExerciseId,
+                        catalogExerciseId: ex.catalogExerciseId,
+                        mediaId: ex.mediaId,
+                      ),
+                      icon: const Icon(Icons.play_circle_fill, size: 18),
+                      label: const Text('Demonstração'),
+                    ),
+                ],
               ),
-            ],
-            const SizedBox(height: 12),
-            ...rows.asMap().entries.map((entry) {
-              final idx = entry.key;
-              final row = entry.value;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: 64,
-                      child: Text(
-                        'Série ${idx + 1}',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 96,
-                      child: TextFormField(
-                        controller: row.loadCtrl,
-                        keyboardType:
-                            const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(
-                          labelText: 'Carga (kg)',
-                          isDense: true,
-                          border: OutlineInputBorder(),
+              Text(
+                'Alvo: ${ex.sets} séries x ${ex.reps} rep. • Descanso ${ex.restSeconds}s',
+                style: TextStyle(color: colors.textSecondary, fontSize: 13),
+              ),
+              if (ex.notes.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  ex.notes,
+                  style: TextStyle(color: colors.textSecondary, fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 12),
+              ...rows.asMap().entries.map((entry) {
+                final idx = entry.key;
+                final row = entry.value;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 64,
+                        child: Text(
+                          'Série ${idx + 1}',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ),
-                    ),
-                    SizedBox(
-                      width: 84,
-                      child: TextFormField(
-                        controller: row.repsCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Reps',
-                          isDense: true,
-                          border: OutlineInputBorder(),
+                      SizedBox(
+                        width: 96,
+                        child: TextFormField(
+                          controller: row.loadCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                            labelText: 'Carga (kg)',
+                            isDense: true,
+                          ),
                         ),
                       ),
-                    ),
-                    FilterChip(
-                      label: Text(row.completed ? 'Feita' : 'Concluir'),
-                      selected: row.completed,
-                      onSelected: (val) {
-                        setState(() {
-                          row.completed = val;
-                        });
-                        if (val) {
-                          _startRestTimer(
-                            ex.restSeconds > 0 ? ex.restSeconds : _restPresetSeconds,
-                          );
-                        }
-                      },
-                    ),
-                    if (rows.length > 1)
-                      IconButton(
-                        tooltip: 'Remover série',
-                        icon: const Icon(Icons.delete_outline, size: 20),
-                        onPressed: () {
+                      SizedBox(
+                        width: 84,
+                        child: TextFormField(
+                          controller: row.repsCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Reps',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      FilterChip(
+                        label: Text(row.completed ? 'Feita' : 'Concluir'),
+                        selected: row.completed,
+                        onSelected: (val) {
                           setState(() {
-                            final removed = rows.removeAt(idx);
-                            removed.dispose();
+                            row.completed = val;
                           });
+                          if (val) {
+                            _startRestTimer(
+                              ex.restSeconds > 0
+                                  ? ex.restSeconds
+                                  : _restPresetSeconds,
+                            );
+                          }
                         },
                       ),
-                  ],
-                ),
-              );
-            }),
-            TextButton.icon(
-              onPressed: () {
-                setState(() {
-                  final last = rows.isNotEmpty ? rows.last : null;
-                  rows.add(
-                    _EditableSetRow(
-                      initialLoad: last?.loadCtrl.text ?? '0',
-                      initialReps:
-                          last?.repsCtrl.text ?? _extractDefaultReps(ex.reps),
-                    ),
-                  );
-                });
-              },
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Adicionar série'),
-            ),
-          ],
+                      if (rows.length > 1)
+                        IconButton(
+                          tooltip: 'Remover série',
+                          icon: Icon(
+                            Icons.delete_outline,
+                            size: 20,
+                            color: colors.danger,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              final removed = rows.removeAt(idx);
+                              removed.dispose();
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                );
+              }),
+              TextButton.icon(
+                onPressed: () {
+                  setState(() {
+                    final last = rows.isNotEmpty ? rows.last : null;
+                    rows.add(
+                      _EditableSetRow(
+                        initialLoad: last?.loadCtrl.text ?? '0',
+                        initialReps:
+                            last?.repsCtrl.text ?? _extractDefaultReps(ex.reps),
+                      ),
+                    );
+                  });
+                },
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Adicionar série'),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildFeedbackCard() {
+  Widget _buildFeedbackCard(BuildContext context) {
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE4E9EF)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -778,7 +802,6 @@ class _WorkoutExecutionScreenState
               controller: _notesCtrl,
               decoration: const InputDecoration(
                 labelText: 'Observações da sessão (opcional)',
-                border: OutlineInputBorder(),
               ),
               maxLines: 2,
             ),
@@ -787,7 +810,6 @@ class _WorkoutExecutionScreenState
               controller: _feedbackCtrl,
               decoration: const InputDecoration(
                 labelText: 'Feedback para o personal trainer (opcional)',
-                border: OutlineInputBorder(),
               ),
               maxLines: 2,
             ),

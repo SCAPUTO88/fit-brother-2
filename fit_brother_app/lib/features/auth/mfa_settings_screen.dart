@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/fit_brother_shells.dart';
 import 'auth_provider.dart';
 
 class MFASettingsScreen extends ConsumerStatefulWidget {
@@ -41,8 +43,11 @@ class _MFASettingsScreenState extends ConsumerState<MFASettingsScreen> {
       _error = null;
     });
     try {
-      final res = await ref.read(dioClientProvider).dio.get<dynamic>('/auth/mfa/status');
-      final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : <String, dynamic>{};
+      final res =
+          await ref.read(dioClientProvider).dio.get<dynamic>('/auth/mfa/status');
+      final data = res.data is Map
+          ? Map<String, dynamic>.from(res.data as Map)
+          : <String, dynamic>{};
       if (!mounted) return;
       setState(() {
         _enabled = data['enabled'] == true;
@@ -52,7 +57,8 @@ class _MFASettingsScreenState extends ConsumerState<MFASettingsScreen> {
       if (!mounted) return;
       setState(() {
         _loadingStatus = false;
-        _error = (e.response?.data as Map?)?['error']?.toString() ?? 'Falha ao consultar MFA';
+        _error = (e.response?.data as Map?)?['error']?.toString() ??
+            'Falha ao consultar MFA';
       });
     }
   }
@@ -60,15 +66,21 @@ class _MFASettingsScreenState extends ConsumerState<MFASettingsScreen> {
   Future<void> _setupMFA() async {
     setState(() => _busy = true);
     try {
-      final res = await ref.read(dioClientProvider).dio.post<dynamic>('/auth/mfa/setup');
-      final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : <String, dynamic>{};
+      final res =
+          await ref.read(dioClientProvider).dio.post<dynamic>('/auth/mfa/setup');
+      final data = res.data is Map
+          ? Map<String, dynamic>.from(res.data as Map)
+          : <String, dynamic>{};
       if (!mounted) return;
       setState(() {
         _secret = data['secret'] as String?;
         _otpauthUri = data['otpauth_uri'] as String?;
       });
     } on DioException catch (e) {
-      _showSnack((e.response?.data as Map?)?['error']?.toString() ?? 'Falha ao configurar MFA', true);
+      _showSnack(
+          (e.response?.data as Map?)?['error']?.toString() ??
+              'Falha ao configurar MFA',
+          true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -95,7 +107,10 @@ class _MFASettingsScreenState extends ConsumerState<MFASettingsScreen> {
       });
       _showSnack('MFA TOTP ativado com sucesso.', false);
     } on DioException catch (e) {
-      _showSnack((e.response?.data as Map?)?['error']?.toString() ?? 'Código TOTP inválido', true);
+      _showSnack(
+          (e.response?.data as Map?)?['error']?.toString() ??
+              'Código TOTP inválido',
+          true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -105,7 +120,8 @@ class _MFASettingsScreenState extends ConsumerState<MFASettingsScreen> {
     final code = _codeController.text.trim();
     final pass = _passwordController.text;
     if (pass.isEmpty || code.length != 6) {
-      _showSnack('Informe sua senha atual e o código TOTP de 6 dígitos.', true);
+      _showSnack(
+          'Informe sua senha atual e o código TOTP de 6 dígitos.', true);
       return;
     }
     setState(() => _busy = true);
@@ -120,7 +136,10 @@ class _MFASettingsScreenState extends ConsumerState<MFASettingsScreen> {
       setState(() => _enabled = false);
       _showSnack('MFA TOTP desativado.', false);
     } on DioException catch (e) {
-      _showSnack((e.response?.data as Map?)?['error']?.toString() ?? 'Falha ao desativar MFA', true);
+      _showSnack(
+          (e.response?.data as Map?)?['error']?.toString() ??
+              'Falha ao desativar MFA',
+          true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -128,19 +147,29 @@ class _MFASettingsScreenState extends ConsumerState<MFASettingsScreen> {
 
   void _showSnack(String msg, bool isError) {
     if (!mounted) return;
+    final colors = context.fitColors;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: isError ? Colors.red : Colors.green),
+      SnackBar(
+        content: Text(msg, style: TextStyle(color: colors.onStatus)),
+        backgroundColor: isError ? colors.danger : colors.success,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.fitColors;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Segurança da Conta (MFA TOTP)')),
+      appBar: AppBar(
+        title: const Text('Segurança da Conta (MFA TOTP)'),
+        actions: const [ThemeModeToggleButton()],
+      ),
       body: _loadingStatus
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
+              ? Center(
+                  child: Text(_error!, style: TextStyle(color: colors.danger)))
               : Center(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(24),
@@ -152,12 +181,22 @@ class _MFASettingsScreenState extends ConsumerState<MFASettingsScreen> {
                           Card(
                             child: ListTile(
                               leading: Icon(
-                                _enabled ? Icons.verified_user : Icons.shield_outlined,
-                                color: _enabled ? Colors.green : Colors.orange,
+                                _enabled
+                                    ? Icons.verified_user
+                                    : Icons.shield_outlined,
+                                color: _enabled
+                                    ? colors.success
+                                    : colors.warning,
                               ),
-                              title: Text(_enabled ? 'MFA TOTP Ativo' : 'MFA TOTP Desativado'),
-                              subtitle: const Text(
+                              title: Text(
+                                _enabled
+                                    ? 'MFA TOTP Ativo'
+                                    : 'MFA TOTP Desativado',
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              subtitle: Text(
                                 'Proteja o acesso de treinador com códigos temporários de 6 dígitos.',
+                                style: TextStyle(color: colors.textSecondary),
                               ),
                             ),
                           ),
@@ -174,19 +213,30 @@ class _MFASettingsScreenState extends ConsumerState<MFASettingsScreen> {
                               style: TextStyle(fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(height: 8),
-                            SelectableText(
-                              _secret!,
-                              style: const TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: colors.surfaceElevated,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: colors.border),
+                              ),
+                              child: SelectableText(
+                                _secret!,
+                                style: const TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                             if (_otpauthUri != null) ...[
                               const SizedBox(height: 8),
                               SelectableText(
                                 _otpauthUri!,
-                                style: const TextStyle(fontSize: 12, color: Colors.black54),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.textSecondary,
+                                ),
                               ),
                             ],
                             const SizedBox(height: 16),
@@ -194,7 +244,6 @@ class _MFASettingsScreenState extends ConsumerState<MFASettingsScreen> {
                               controller: _codeController,
                               decoration: const InputDecoration(
                                 labelText: 'Código de confirmação (6 dígitos)',
-                                border: OutlineInputBorder(),
                               ),
                               keyboardType: TextInputType.number,
                               maxLength: 6,
@@ -210,7 +259,6 @@ class _MFASettingsScreenState extends ConsumerState<MFASettingsScreen> {
                               controller: _passwordController,
                               decoration: const InputDecoration(
                                 labelText: 'Senha atual',
-                                border: OutlineInputBorder(),
                               ),
                               obscureText: true,
                             ),
@@ -219,7 +267,6 @@ class _MFASettingsScreenState extends ConsumerState<MFASettingsScreen> {
                               controller: _codeController,
                               decoration: const InputDecoration(
                                 labelText: 'Código TOTP atual (6 dígitos)',
-                                border: OutlineInputBorder(),
                               ),
                               keyboardType: TextInputType.number,
                               maxLength: 6,

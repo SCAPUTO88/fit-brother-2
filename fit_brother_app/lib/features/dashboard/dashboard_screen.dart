@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/fit_brother_shells.dart';
 import '../assessments/assessments_provider.dart';
 import '../auth/auth_provider.dart';
 import '../executions/student_shell_screen.dart';
@@ -18,78 +20,14 @@ class DashboardScreen extends ConsumerWidget {
       return const StudentShellScreen();
     }
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
-      appBar: AppBar(
-        title: const Text('Fit Brother', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 1,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Sair',
-            onPressed: () async {
-              await ref.read(authProvider.notifier).logout();
-              if (context.mounted) context.go('/login');
-            },
-          ),
-        ],
-      ),
-      drawer: _buildDrawer(context, isStudent: isStudent),
-      body: isStudent ? _buildStudentHome(context) : _buildTrainerHome(context, ref),
-      floatingActionButton: isStudent
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: () => context.push('/students/create'),
-              icon: const Icon(Icons.person_add),
-              label: const Text('Novo Aluno'),
-            ),
-    );
-  }
-
-  Widget _buildStudentHome(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Bem-vindo ao Fit Brother',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Acesse seus planos de treino personalizados ou gerencie seus consentimentos LGPD.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.black54),
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: () => context.push('/workouts'),
-                icon: const Icon(Icons.assignment),
-                label: const Text('MEUS PLANOS DE TREINO'),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () => context.push('/catalog'),
-                icon: const Icon(Icons.menu_book),
-                label: const Text('BIBLIOTECA DE EXERCÍCIOS'),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () => context.push('/privacy'),
-                icon: const Icon(Icons.privacy_tip_outlined),
-                label: const Text('PRIVACIDADE & LGPD'),
-              ),
-            ],
-          ),
-        ),
+    return TrainerScaffold(
+      title: 'Fit Brother',
+      activeRoute: '/dashboard',
+      body: _buildTrainerHome(context, ref),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.push('/students/create'),
+        icon: const Icon(Icons.person_add),
+        label: const Text('Novo Aluno'),
       ),
     );
   }
@@ -97,6 +35,7 @@ class DashboardScreen extends ConsumerWidget {
   Widget _buildTrainerHome(BuildContext context, WidgetRef ref) {
     final studentsAsync = ref.watch(studentsProvider);
     final opDashAsync = ref.watch(trainerDashboardProvider);
+    final colors = context.fitColors;
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -104,24 +43,38 @@ class DashboardScreen extends ConsumerWidget {
         ref.invalidate(studentsProvider);
       },
       child: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 88),
         children: [
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 12,
-            runSpacing: 8,
+            runSpacing: 12,
             children: [
-              const Text(
-                'Painel do Personal Trainer',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Painel do Personal Trainer',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      color: colors.textPrimary,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Visão operacional de adesão, treinos e avaliações físicas',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
               Wrap(
-                spacing: 8,
+                spacing: 10,
                 runSpacing: 8,
                 children: [
                   ElevatedButton.icon(
@@ -147,13 +100,13 @@ class DashboardScreen extends ConsumerWidget {
             error: (_, _) => const SizedBox.shrink(),
             data: (kpi) => _buildOperationalOverview(context, kpi),
           ),
-          const SizedBox(height: 20),
-          const Text(
+          const SizedBox(height: 18),
+          Text(
             'Meus Alunos',
             style: TextStyle(
               fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: Colors.black87,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
             ),
           ),
           const SizedBox(height: 10),
@@ -163,7 +116,7 @@ class DashboardScreen extends ConsumerWidget {
                 padding: EdgeInsets.symmetric(vertical: 32),
                 child: Center(child: CircularProgressIndicator()),
               ),
-              error: (err, _) => _buildStudentsError(ref, err),
+              error: (err, _) => _buildStudentsError(context, ref, err),
               data: (students) => _buildBasicStudentsList(context, students),
             ),
             error: (_, _) => studentsAsync.when(
@@ -171,22 +124,31 @@ class DashboardScreen extends ConsumerWidget {
                 padding: EdgeInsets.symmetric(vertical: 32),
                 child: Center(child: CircularProgressIndicator()),
               ),
-              error: (err, _) => _buildStudentsError(ref, err),
+              error: (err, _) => _buildStudentsError(context, ref, err),
               data: (students) => _buildBasicStudentsList(context, students),
             ),
             data: (kpi) {
               if (kpi.students.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Column(
-                    children: [
-                      Icon(Icons.people_outline, size: 64, color: Colors.grey),
-                      SizedBox(height: 12),
-                      Text(
-                        'Nenhum aluno cadastrado ainda.',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    ],
+                return Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 36,
+                      horizontal: 20,
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.people_outline,
+                          size: 56,
+                          color: colors.textSecondary,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Nenhum aluno cadastrado ainda.',
+                          style: TextStyle(color: colors.textSecondary),
+                        ),
+                      ],
+                    ),
                   ),
                 );
               }
@@ -194,16 +156,11 @@ class DashboardScreen extends ConsumerWidget {
                 children: kpi.students.map((st) {
                   final encodedName = Uri.encodeComponent(st.fullName);
                   return Card(
-                    elevation: 0,
                     margin: const EdgeInsets.only(bottom: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: Color(0xFFE8ECF0)),
-                    ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
+                        horizontal: 16,
+                        vertical: 14,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -211,14 +168,14 @@ class DashboardScreen extends ConsumerWidget {
                           Row(
                             children: [
                               CircleAvatar(
-                                backgroundColor: Colors.blue.shade100,
+                                backgroundColor: colors.accent,
+                                foregroundColor: colors.onAccent,
                                 child: Text(
                                   st.fullName.isNotEmpty
                                       ? st.fullName[0].toUpperCase()
                                       : '?',
                                   style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.blue,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               ),
@@ -229,15 +186,16 @@ class DashboardScreen extends ConsumerWidget {
                                   children: [
                                     Text(
                                       st.fullName,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
                                         fontSize: 16,
+                                        color: colors.textPrimary,
                                       ),
                                     ),
                                     Text(
                                       st.email,
                                       style: TextStyle(
-                                        color: Colors.grey.shade600,
+                                        color: colors.textSecondary,
                                         fontSize: 13,
                                       ),
                                     ),
@@ -246,9 +204,9 @@ class DashboardScreen extends ConsumerWidget {
                               ),
                               IconButton(
                                 tooltip: 'Avaliações e Evolução',
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.show_chart,
-                                  color: Colors.teal,
+                                  color: colors.accentText,
                                 ),
                                 onPressed: () => context.push(
                                   '/students/${st.studentId}/evolution?name=$encodedName',
@@ -256,12 +214,15 @@ class DashboardScreen extends ConsumerWidget {
                               ),
                               IconButton(
                                 tooltip: 'Planos de Treino',
-                                icon: const Icon(Icons.chevron_right),
+                                icon: Icon(
+                                  Icons.chevron_right,
+                                  color: colors.textSecondary,
+                                ),
                                 onPressed: () => context.push('/workouts'),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           Wrap(
                             spacing: 6,
                             runSpacing: 6,
@@ -271,29 +232,29 @@ class DashboardScreen extends ConsumerWidget {
                                     ? 'Ativo (14d)'
                                     : 'Inativo (14d)',
                                 color: st.isActive14d
-                                    ? Colors.green
-                                    : Colors.orange,
+                                    ? colors.success
+                                    : colors.warning,
                               ),
                               if (!st.hasActiveWorkout)
-                                const _StatusChip(
+                                _StatusChip(
                                   label: 'Sem treino ativo',
-                                  color: Colors.red,
+                                  color: colors.danger,
                                 )
                               else
                                 _StatusChip(
                                   label: '${st.activeWorkouts} treino(s)',
-                                  color: Colors.blue,
+                                  color: colors.accentText,
                                 ),
                               if (st.assessmentPending)
-                                const _StatusChip(
+                                _StatusChip(
                                   label: 'Avaliação pendente',
-                                  color: Colors.deepPurple,
+                                  color: colors.warning,
                                 ),
                               if (st.latestWeightKg != null)
                                 _StatusChip(
                                   label:
                                       '${st.latestWeightKg!.toStringAsFixed(1)} kg',
-                                  color: Colors.teal,
+                                  color: colors.info,
                                 ),
                             ],
                           ),
@@ -314,37 +275,41 @@ class DashboardScreen extends ConsumerWidget {
     BuildContext context,
     TrainerDashboardKPIs kpi,
   ) {
+    final colors = context.fitColors;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
-          spacing: 10,
-          runSpacing: 10,
+          spacing: 12,
+          runSpacing: 12,
           children: [
             _KPICard(
               label: 'Alunos Ativos (14d)',
               value: '${kpi.activeStudents14d}/${kpi.totalStudents}',
-              color: Colors.green,
+              color: colors.success,
               icon: Icons.directions_run,
             ),
             _KPICard(
               label: 'Adesão (7d)',
               value: '${kpi.adherencePct7d.toStringAsFixed(0)}%',
               subtitle: '${kpi.executionsLast7d} sessões',
-              color: Colors.blue,
+              color: colors.accentText,
               icon: Icons.trending_up,
             ),
             _KPICard(
               label: 'Sem Treino Ativo',
               value: '${kpi.studentsWithoutWorkout}',
-              color: kpi.studentsWithoutWorkout > 0 ? Colors.red : Colors.teal,
+              color: kpi.studentsWithoutWorkout > 0
+                  ? colors.danger
+                  : colors.success,
               icon: Icons.warning_amber_outlined,
             ),
             _KPICard(
               label: 'Avaliações Pendentes',
               value: '${kpi.pendingAssessmentsCount}',
               subtitle: '${kpi.expiringWorkoutsCount} vencendo em 7d',
-              color: Colors.deepPurple,
+              color: colors.info,
               icon: Icons.assignment_late_outlined,
             ),
           ],
@@ -352,26 +317,41 @@ class DashboardScreen extends ConsumerWidget {
         if (kpi.expiringAssignments.isNotEmpty) ...[
           const SizedBox(height: 14),
           Card(
-            elevation: 0,
-            color: Colors.amber.shade50,
+            color: colors.warning.withValues(alpha: 0.10),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: Colors.amber.shade300),
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: colors.warning.withValues(alpha: 0.45)),
             ),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Treinos Próximos do Vencimento',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.schedule,
+                        size: 18,
+                        color: colors.warning,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Treinos Próximos do Vencimento',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 6),
                   ...kpi.expiringAssignments.map(
                     (ex) => Text(
                       '• ${ex.studentName}: ${ex.templateTitle} (vence em ${ex.validUntil})',
-                      style: const TextStyle(fontSize: 13),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colors.textPrimary,
+                      ),
                     ),
                   ),
                 ],
@@ -382,19 +362,17 @@ class DashboardScreen extends ConsumerWidget {
         if (kpi.recentFeedbacks.isNotEmpty) ...[
           const SizedBox(height: 14),
           Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: Color(0xFFE4E9EF)),
-            ),
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Feedbacks Recentes dos Alunos',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   ...kpi.recentFeedbacks.take(5).map(
@@ -403,7 +381,10 @@ class DashboardScreen extends ConsumerWidget {
                           child: Text(
                             '• ${fb.studentName} (${fb.sessionTitle}): ${fb.difficultyRating}/5 ★'
                             '${fb.comment.isNotEmpty ? ' — "${fb.comment}"' : ''}',
-                            style: const TextStyle(fontSize: 13),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colors.textSecondary,
+                            ),
                           ),
                         ),
                       ),
@@ -416,17 +397,23 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildStudentsError(WidgetRef ref, Object err) {
+  Widget _buildStudentsError(
+    BuildContext context,
+    WidgetRef ref,
+    Object err,
+  ) {
+    final colors = context.fitColors;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 24),
       child: Column(
         children: [
-          const Icon(Icons.error_outline, color: Colors.red, size: 48),
+          Icon(Icons.error_outline, color: colors.danger, size: 48),
           const SizedBox(height: 12),
           Text(
             'Erro ao carregar alunos:\n$err',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.red),
+            style: TextStyle(color: colors.danger),
           ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
@@ -439,14 +426,19 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildBasicStudentsList(BuildContext context, List<dynamic> students) {
+  Widget _buildBasicStudentsList(
+    BuildContext context,
+    List<dynamic> students,
+  ) {
+    final colors = context.fitColors;
+
     if (students.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 32),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32),
         child: Center(
           child: Text(
             'Nenhum aluno cadastrado ainda.',
-            style: TextStyle(color: Colors.grey),
+            style: TextStyle(color: colors.textSecondary),
           ),
         ),
       );
@@ -455,120 +447,38 @@ class DashboardScreen extends ConsumerWidget {
       children: students.map((s) {
         final encodedName = Uri.encodeComponent(s.fullName as String);
         return Card(
-          elevation: 0,
           margin: const EdgeInsets.only(bottom: 8),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: Color(0xFFE8ECF0)),
-          ),
           child: ListTile(
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             leading: CircleAvatar(
-              backgroundColor: Colors.blue.shade100,
+              backgroundColor: colors.accent,
+              foregroundColor: colors.onAccent,
               child: Text(
                 (s.fullName as String).isNotEmpty
                     ? (s.fullName as String)[0].toUpperCase()
                     : '?',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.blue,
-                ),
+                style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),
             title: Text(
               s.fullName as String,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: colors.textPrimary,
+              ),
             ),
             subtitle: Text(
               s.email as String,
-              style: TextStyle(color: Colors.grey.shade600),
+              style: TextStyle(color: colors.textSecondary),
             ),
             onTap: () => context.push(
               '/students/${s.id}/evolution?name=$encodedName',
             ),
-            trailing: const Icon(Icons.show_chart),
+            trailing: Icon(Icons.show_chart, color: colors.accentText),
           ),
         );
       }).toList(),
-    );
-  }
-
-  Widget _buildDrawer(BuildContext context, {required bool isStudent}) {
-    return Drawer(
-      child: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 48, 16, 24),
-            color: Colors.blue,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const CircleAvatar(
-                  radius: 28,
-                  backgroundColor: Colors.white,
-                  child: Icon(Icons.fitness_center, color: Colors.blue, size: 28),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  isStudent ? 'Área do Aluno' : 'Personal Trainer',
-                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-          ),
-          if (!isStudent)
-            ListTile(
-              leading: const Icon(Icons.people),
-              title: const Text('Alunos'),
-              selected: true,
-              onTap: () => Navigator.pop(context),
-            ),
-          ListTile(
-            leading: const Icon(Icons.assignment),
-            title: const Text('Planos de Treino'),
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/workouts');
-            },
-          ),
-          if (!isStudent)
-            ListTile(
-              leading: const Icon(Icons.layers),
-              title: const Text('Workout Builder (Templates)'),
-              onTap: () {
-                Navigator.pop(context);
-                context.push('/workout-builder');
-              },
-            ),
-          ListTile(
-            leading: const Icon(Icons.menu_book),
-            title: const Text('Biblioteca de Exercícios'),
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/catalog');
-            },
-          ),
-          if (!isStudent)
-            ListTile(
-              leading: const Icon(Icons.security),
-              title: const Text('Segurança MFA'),
-              onTap: () {
-                Navigator.pop(context);
-                context.push('/settings/security');
-              },
-            ),
-          ListTile(
-            leading: const Icon(Icons.privacy_tip_outlined),
-            title: const Text('Privacidade & LGPD'),
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/privacy');
-            },
-          ),
-        ],
-      ),
     );
   }
 }
@@ -590,44 +500,57 @@ class _KPICard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.fitColors;
+
     return SizedBox(
-      width: 175,
+      width: 168,
       child: Card(
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: const BorderSide(color: Color(0xFFE4E9EF)),
-        ),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Icon(icon, size: 18, color: color),
-                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(icon, size: 16, color: color),
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       label,
-                      style:
-                          const TextStyle(fontSize: 12, color: Colors.black54),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colors.textSecondary,
+                      ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               Text(
                 value,
-                style:
-                    const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: 2),
                 Text(
                   subtitle!,
-                  style: const TextStyle(fontSize: 11, color: Colors.black54),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: colors.textSecondary,
+                  ),
                 ),
               ],
             ],
@@ -647,16 +570,17 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Text(
         label,
         style: TextStyle(
           fontSize: 11,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: color,
         ),
       ),

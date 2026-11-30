@@ -1,13 +1,15 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:dio/dio.dart';
 
-import 'workouts_provider.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/fit_brother_shells.dart';
 import '../auth/auth_provider.dart';
+import 'workouts_provider.dart';
 
 class CreateExerciseScreen extends ConsumerStatefulWidget {
   final String planId;
@@ -69,6 +71,7 @@ class _CreateExerciseScreenState extends ConsumerState<CreateExerciseScreen> {
   }
 
   Future<void> _submit() async {
+    final colors = context.fitColors;
     if (!_formKey.currentState!.validate()) return;
     _formKey.currentState!.save();
 
@@ -77,7 +80,6 @@ class _CreateExerciseScreenState extends ConsumerState<CreateExerciseScreen> {
     try {
       final dio = ref.read(dioClientProvider).dio;
 
-      // 1. Criar o exercício primeiro para obter exercise_id válido para vínculo do vídeo
       final exResponse = await dio.post(
         '/workouts/sessions/${widget.sessionId}/exercises',
         data: {
@@ -94,14 +96,12 @@ class _CreateExerciseScreenState extends ConsumerState<CreateExerciseScreen> {
 
       final exerciseId = (exResponse.data as Map)['id'] as String?;
 
-      // 2. Se houver vídeo selecionado, executar fluxo alinhado ao contrato da API Go
       if (_videoBytes != null &&
           _videoFileName != null &&
           exerciseId != null &&
           exerciseId.isNotEmpty) {
         final mimeType = _resolveMimeType(_videoFileName!);
 
-        // Passo A: Solicitar intenção de upload e URL pré-assinada
         final reqResponse = await dio.post(
           '/videos/upload-url',
           data: {
@@ -115,7 +115,6 @@ class _CreateExerciseScreenState extends ConsumerState<CreateExerciseScreen> {
         final presignedUrl = reqData['presigned_url'] as String;
         final r2Key = reqData['r2_key'] as String;
 
-        // Passo B: Upload binário direto para a presigned URL (sem header Authorization da API)
         final uploadDio = Dio();
         await uploadDio.put(
           presignedUrl,
@@ -128,7 +127,6 @@ class _CreateExerciseScreenState extends ConsumerState<CreateExerciseScreen> {
           ),
         );
 
-        // Passo C: Confirmar upload na API para validação HeadObject e persistência CONFIRMED
         await dio.post(
           '/videos',
           data: {
@@ -143,9 +141,12 @@ class _CreateExerciseScreenState extends ConsumerState<CreateExerciseScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Exercício criado com sucesso!'),
-            backgroundColor: Colors.green,
+          SnackBar(
+            content: Text(
+              'Exercício criado com sucesso!',
+              style: TextStyle(color: colors.onStatus),
+            ),
+            backgroundColor: colors.success,
           ),
         );
         ref.invalidate(planDetailsProvider(widget.planId));
@@ -155,8 +156,11 @@ class _CreateExerciseScreenState extends ConsumerState<CreateExerciseScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Erro ao salvar exercício ou vídeo: $e'),
-            backgroundColor: Colors.red,
+            content: Text(
+              'Erro ao salvar exercício ou vídeo: $e',
+              style: TextStyle(color: colors.onStatus),
+            ),
+            backgroundColor: colors.danger,
           ),
         );
       }
@@ -167,160 +171,164 @@ class _CreateExerciseScreenState extends ConsumerState<CreateExerciseScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.fitColors;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Novo Exercício')),
+      appBar: AppBar(
+        title: const Text('Novo Exercício'),
+        actions: const [ThemeModeToggleButton()],
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Container(
-            constraints: const BoxConstraints(maxWidth: 500),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextFormField(
-                    decoration: const InputDecoration(
-                      labelText: 'Nome do Exercício (Ex: Supino Reto)',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (val) => val == null || val.length < 2
-                        ? 'Mínimo de 2 caracteres'
-                        : null,
-                    onSaved: (val) => _name = val ?? '',
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: TextFormField(
-                          decoration: const InputDecoration(
-                            labelText: 'Séries',
-                            border: OutlineInputBorder(),
+                      TextFormField(
+                        decoration: const InputDecoration(
+                          labelText: 'Nome do Exercício (Ex: Supino Reto)',
+                        ),
+                        validator: (val) => val == null || val.length < 2
+                            ? 'Mínimo de 2 caracteres'
+                            : null,
+                        onSaved: (val) => _name = val ?? '',
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              decoration: const InputDecoration(
+                                labelText: 'Séries',
+                              ),
+                              keyboardType: TextInputType.number,
+                              validator: (val) =>
+                                  val == null || int.tryParse(val) == null
+                                      ? 'Inválido'
+                                      : null,
+                              onSaved: (val) => _sets = int.parse(val!),
+                            ),
                           ),
-                          keyboardType: TextInputType.number,
-                          validator: (val) =>
-                              val == null || int.tryParse(val) == null
-                                  ? 'Inválido'
-                                  : null,
-                          onSaved: (val) => _sets = int.parse(val!),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: TextFormField(
+                              decoration: const InputDecoration(
+                                labelText: 'Repetições (Ex: 10-12)',
+                              ),
+                              onSaved: (val) => _reps = val ?? '',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              decoration: const InputDecoration(
+                                labelText: 'Descanso em segundos (Ex: 60)',
+                              ),
+                              keyboardType: TextInputType.number,
+                              validator: (val) =>
+                                  val == null || int.tryParse(val) == null
+                                      ? 'Inválido'
+                                      : null,
+                              onSaved: (val) => _restSeconds = int.parse(val!),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: TextFormField(
+                              decoration: const InputDecoration(
+                                labelText: 'Posição na fila (Ex: 1)',
+                              ),
+                              keyboardType: TextInputType.number,
+                              initialValue: '1',
+                              validator: (val) =>
+                                  val == null || int.tryParse(val) == null
+                                      ? 'Inválido'
+                                      : null,
+                              onSaved: (val) => _position = int.parse(val!),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        decoration: const InputDecoration(
+                          labelText: 'Instruções Adicionais',
+                        ),
+                        maxLines: 2,
+                        onSaved: (val) => _notes = val ?? '',
+                      ),
+                      const SizedBox(height: 24),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: colors.border),
+                          borderRadius: BorderRadius.circular(12),
+                          color: colors.surfaceElevated,
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.video_camera_back,
+                              size: 48,
+                              color: colors.accentText,
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Demonstração (Opcional)',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 8),
+                            if (_videoFileName != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 12.0),
+                                child: Text(
+                                  '✅ $_videoFileName',
+                                  style: TextStyle(color: colors.success),
+                                ),
+                              ),
+                            ElevatedButton.icon(
+                              onPressed: _pickVideo,
+                              icon: const Icon(Icons.attach_file),
+                              label: const Text('Selecionar Vídeo'),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Máx 50MB. MP4, WebM ou MOV.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: TextFormField(
-                          decoration: const InputDecoration(
-                            labelText: 'Repetições (Ex: 10-12)',
-                            border: OutlineInputBorder(),
-                          ),
-                          onSaved: (val) => _reps = val ?? '',
+                      const SizedBox(height: 28),
+                      SizedBox(
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: _isLoading ? null : _submit,
+                          child: _isLoading
+                              ? CircularProgressIndicator(color: colors.onAccent)
+                              : const Text(
+                                  'Salvar Exercício',
+                                  style: TextStyle(fontSize: 16),
+                                ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          decoration: const InputDecoration(
-                            labelText: 'Descanso em segundos (Ex: 60)',
-                            border: OutlineInputBorder(),
-                          ),
-                          keyboardType: TextInputType.number,
-                          validator: (val) =>
-                              val == null || int.tryParse(val) == null
-                                  ? 'Inválido'
-                                  : null,
-                          onSaved: (val) => _restSeconds = int.parse(val!),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: TextFormField(
-                          decoration: const InputDecoration(
-                            labelText: 'Posição na fila (Ex: 1)',
-                            border: OutlineInputBorder(),
-                          ),
-                          keyboardType: TextInputType.number,
-                          initialValue: '1',
-                          validator: (val) =>
-                              val == null || int.tryParse(val) == null
-                                  ? 'Inválido'
-                                  : null,
-                          onSaved: (val) => _position = int.parse(val!),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    decoration: const InputDecoration(
-                      labelText: 'Instruções Adicionais',
-                      border: OutlineInputBorder(),
-                    ),
-                    maxLines: 2,
-                    onSaved: (val) => _notes = val ?? '',
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Bloco de Upload do Vídeo
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey.shade300),
-                      borderRadius: BorderRadius.circular(8),
-                      color: Colors.blue.withValues(alpha: 0.05),
-                    ),
-                    child: Column(
-                      children: [
-                        const Icon(
-                          Icons.video_camera_back,
-                          size: 48,
-                          color: Colors.blue,
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'Demonstração (Opcional)',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 8),
-                        if (_videoFileName != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12.0),
-                            child: Text(
-                              '✅ $_videoFileName',
-                              style: const TextStyle(color: Colors.green),
-                            ),
-                          ),
-                        ElevatedButton.icon(
-                          onPressed: _pickVideo,
-                          icon: const Icon(Icons.attach_file),
-                          label: const Text('Selecionar Vídeo'),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Máx 50MB. MP4, WebM ou MOV.',
-                          style: TextStyle(fontSize: 12, color: Colors.grey),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 32),
-                  SizedBox(
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: _isLoading ? null : _submit,
-                      child: _isLoading
-                          ? const CircularProgressIndicator(color: Colors.white)
-                          : const Text(
-                              'Salvar Exercício',
-                              style: TextStyle(fontSize: 16),
-                            ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/dio_client.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/fit_brother_shells.dart';
 import 'auth_provider.dart';
 
 class InviteAcceptScreen extends ConsumerStatefulWidget {
@@ -39,12 +41,16 @@ class _InviteAcceptScreenState extends ConsumerState<InviteAcceptScreen> {
   }
 
   Future<void> _submit() async {
+    final colors = context.fitColors;
     if (!_formKey.currentState!.validate()) return;
     if (!_consentTerms || !_consentHealth) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Aceite os Termos de Uso e o consentimento de dados de saúde (LGPD).'),
-          backgroundColor: Colors.red,
+        SnackBar(
+          content: Text(
+            'Aceite os Termos de Uso e o consentimento de dados de saúde (LGPD).',
+            style: TextStyle(color: colors.onStatus),
+          ),
+          backgroundColor: colors.danger,
         ),
       );
       return;
@@ -80,16 +86,26 @@ class _InviteAcceptScreenState extends ConsumerState<InviteAcceptScreen> {
         context.go('/dashboard');
       }
     } on DioException catch (e) {
-      final msg = (e.response?.data as Map?)?['error']?.toString() ?? 'Falha ao ativar convite';
+      final msg =
+          (e.response?.data as Map?)?['error']?.toString() ?? 'Falha ao ativar convite';
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(msg, style: TextStyle(color: colors.onStatus)),
+            backgroundColor: colors.danger,
+          ),
         );
       }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Erro inesperado ao ativar convite.'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(
+              'Erro inesperado ao ativar convite.',
+              style: TextStyle(color: colors.onStatus),
+            ),
+            backgroundColor: colors.danger,
+          ),
         );
       }
     } finally {
@@ -99,80 +115,97 @@ class _InviteAcceptScreenState extends ConsumerState<InviteAcceptScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.fitColors;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Ativar Convite')),
+      appBar: AppBar(
+        title: const Text('Ativar Convite'),
+        actions: const [ThemeModeToggleButton()],
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Container(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Defina sua senha e registre seu consentimento LGPD para acessar seus treinos.',
-                    style: TextStyle(color: Colors.black54),
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Defina sua senha e registre seu consentimento LGPD para acessar seus treinos.',
+                        style: TextStyle(color: colors.textSecondary),
+                      ),
+                      const SizedBox(height: 20),
+                      TextFormField(
+                        controller: _tokenController,
+                        decoration: const InputDecoration(
+                          labelText: 'Token do Convite',
+                        ),
+                        validator: (v) =>
+                            (v == null || v.trim().isEmpty) ? 'Token obrigatório' : null,
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _passwordController,
+                        decoration: const InputDecoration(
+                          labelText: 'Nova Senha (mín. 8 caracteres)',
+                        ),
+                        obscureText: true,
+                        validator: (v) =>
+                            (v == null || v.length < 8) ? 'Mínimo de 8 caracteres' : null,
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _confirmController,
+                        decoration: const InputDecoration(
+                          labelText: 'Confirmar Senha',
+                        ),
+                        obscureText: true,
+                        validator: (v) => v != _passwordController.text
+                            ? 'As senhas não conferem'
+                            : null,
+                      ),
+                      const SizedBox(height: 16),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: _consentTerms,
+                        onChanged: (v) =>
+                            setState(() => _consentTerms = v ?? false),
+                        title: const Text(
+                            'Li e aceito os Termos de Uso e Política de Privacidade'),
+                      ),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: _consentHealth,
+                        onChanged: (v) =>
+                            setState(() => _consentHealth = v ?? false),
+                        title: const Text(
+                            'Autorizo o tratamento dos meus dados de saúde e treinos (LGPD)'),
+                      ),
+                      const SizedBox(height: 20),
+                      ElevatedButton(
+                        onPressed: _isLoading ? null : _submit,
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                        ),
+                        child: _isLoading
+                            ? SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: colors.onAccent,
+                                ),
+                              )
+                            : const Text('ATIVAR CONTA'),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 20),
-                  TextFormField(
-                    controller: _tokenController,
-                    decoration: const InputDecoration(
-                      labelText: 'Token do Convite',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Token obrigatório' : null,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _passwordController,
-                    decoration: const InputDecoration(
-                      labelText: 'Nova Senha (mín. 8 caracteres)',
-                      border: OutlineInputBorder(),
-                    ),
-                    obscureText: true,
-                    validator: (v) => (v == null || v.length < 8) ? 'Mínimo de 8 caracteres' : null,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _confirmController,
-                    decoration: const InputDecoration(
-                      labelText: 'Confirmar Senha',
-                      border: OutlineInputBorder(),
-                    ),
-                    obscureText: true,
-                    validator: (v) =>
-                        v != _passwordController.text ? 'As senhas não conferem' : null,
-                  ),
-                  const SizedBox(height: 16),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _consentTerms,
-                    onChanged: (v) => setState(() => _consentTerms = v ?? false),
-                    title: const Text('Li e aceito os Termos de Uso e Política de Privacidade'),
-                  ),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _consentHealth,
-                    onChanged: (v) => setState(() => _consentHealth = v ?? false),
-                    title: const Text('Autorizo o tratamento dos meus dados de saúde e treinos (LGPD)'),
-                  ),
-                  const SizedBox(height: 20),
-                  ElevatedButton(
-                    onPressed: _isLoading ? null : _submit,
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                    ),
-                    child: _isLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('ATIVAR CONTA'),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/fit_brother_shells.dart';
 import '../auth/auth_provider.dart';
 import 'assessments_provider.dart';
 import 'evolution_charts.dart';
@@ -55,25 +57,23 @@ class _StudentEvolutionScreenState
     final role = ref.watch(authProvider).role ?? 'STUDENT';
     final isStudent = role == 'STUDENT';
     final evoAsync = ref.watch(studentEvolutionProvider(_effectiveStudentId));
+    final colors = context.fitColors;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: colors.background,
       appBar: AppBar(
         title: Text(
           widget.studentName != null && widget.studentName!.isNotEmpty
               ? 'Evolução — ${widget.studentName}'
               : 'Avaliações e Evolução',
-          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 1,
         actions: [
           IconButton(
             tooltip: 'Registrar Peso',
             icon: const Icon(Icons.monitor_weight_outlined),
             onPressed: () => _openQuickWeightDialog(context),
           ),
+          const ThemeModeToggleButton(),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -90,11 +90,12 @@ class _StudentEvolutionScreenState
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                Icon(Icons.error_outline, color: colors.danger, size: 48),
                 const SizedBox(height: 12),
                 Text(
                   'Erro ao carregar evolução: $err',
                   textAlign: TextAlign.center,
+                  style: TextStyle(color: colors.danger),
                 ),
                 const SizedBox(height: 12),
                 ElevatedButton(
@@ -118,106 +119,115 @@ class _StudentEvolutionScreenState
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(
                 studentEvolutionProvider(_effectiveStudentId)),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-              children: [
-                Card(
-                  elevation: 0,
-                  color: Colors.blue.shade50,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: Colors.blue.shade200),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.info_outline,
-                            size: 20, color: Colors.blue.shade800),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            evo.disclaimer,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.blue.shade900,
-                            ),
-                          ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 960),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                  children: [
+                    Card(
+                      color: colors.info.withValues(alpha: 0.10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: colors.info.withValues(alpha: 0.35),
                         ),
-                      ],
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.info_outline,
+                                size: 20, color: colors.info),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                evo.disclaimer,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                    _buildSummaryCards(context, evo.summary),
+                    const SizedBox(height: 12),
+                    MetricLineChartCard(
+                      title: 'Evolução de Peso',
+                      unit: 'kg',
+                      accentColor: colors.accentText,
+                      points: evo.weightSeries
+                          .map((w) =>
+                              ChartPoint(label: w.date, value: w.weightKg))
+                          .toList(),
+                      emptyMessage:
+                          'Registre uma pesagem ou avaliação com peso para acompanhar a curva.',
+                    ),
+                    const SizedBox(height: 12),
+                    if (siteSeries.isNotEmpty && activeSiteSeries != null) ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: siteSeries.map((s) {
+                          final selected = s.site == activeSiteSeries.site;
+                          return ChoiceChip(
+                            label: Text(
+                                s.labelPT.isNotEmpty ? s.labelPT : s.site),
+                            selected: selected,
+                            onSelected: (_) =>
+                                setState(() => _selectedSite = s.site),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 8),
+                      MetricLineChartCard(
+                        title:
+                            'Circunferência — ${activeSiteSeries.labelPT.isNotEmpty ? activeSiteSeries.labelPT : activeSiteSeries.site}',
+                        unit: 'cm',
+                        accentColor: colors.info,
+                        points: activeSiteSeries.points
+                            .map((p) =>
+                                ChartPoint(label: p.date, value: p.valueCm))
+                            .toList(),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    WeeklyBarChartCard(
+                      title: 'Frequência Semanal (Últimas 8 Semanas)',
+                      unit: 'x',
+                      barColor: colors.accentText,
+                      bars: evo.weeklyActivity
+                          .map((w) => ChartPoint(
+                                label: w.weekStart,
+                                value: w.sessionsCount.toDouble(),
+                              ))
+                          .toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    WeeklyBarChartCard(
+                      title: 'Volume de Treino Semanal (kg)',
+                      unit: '',
+                      barColor: colors.info,
+                      bars: evo.weeklyActivity
+                          .map((w) => ChartPoint(
+                                label: w.weekStart,
+                                value: w.totalVolumeKg,
+                              ))
+                          .toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    _buildPRSection(context, evo.personalRecords),
+                    const SizedBox(height: 16),
+                    _buildAssessmentsHistory(
+                        context, evo.assessments, isStudent),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                _buildSummaryCards(evo.summary),
-                const SizedBox(height: 12),
-                MetricLineChartCard(
-                  title: 'Evolução de Peso',
-                  unit: 'kg',
-                  accentColor: Colors.blue,
-                  points: evo.weightSeries
-                      .map((w) => ChartPoint(label: w.date, value: w.weightKg))
-                      .toList(),
-                  emptyMessage:
-                      'Registre uma pesagem ou avaliação com peso para acompanhar a curva.',
-                ),
-                const SizedBox(height: 12),
-                if (siteSeries.isNotEmpty && activeSiteSeries != null) ...[
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: siteSeries.map((s) {
-                      final selected = s.site == activeSiteSeries.site;
-                      return ChoiceChip(
-                        label: Text(
-                            s.labelPT.isNotEmpty ? s.labelPT : s.site),
-                        selected: selected,
-                        onSelected: (_) =>
-                            setState(() => _selectedSite = s.site),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 8),
-                  MetricLineChartCard(
-                    title:
-                        'Circunferência — ${activeSiteSeries.labelPT.isNotEmpty ? activeSiteSeries.labelPT : activeSiteSeries.site}',
-                    unit: 'cm',
-                    accentColor: Colors.deepPurple,
-                    points: activeSiteSeries.points
-                        .map((p) => ChartPoint(label: p.date, value: p.valueCm))
-                        .toList(),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                WeeklyBarChartCard(
-                  title: 'Frequência Semanal (Últimas 8 Semanas)',
-                  unit: 'x',
-                  barColor: Colors.teal,
-                  bars: evo.weeklyActivity
-                      .map((w) => ChartPoint(
-                            label: w.weekStart,
-                            value: w.sessionsCount.toDouble(),
-                          ))
-                      .toList(),
-                ),
-                const SizedBox(height: 12),
-                WeeklyBarChartCard(
-                  title: 'Volume de Treino Semanal (kg)',
-                  unit: '',
-                  barColor: Colors.indigo,
-                  bars: evo.weeklyActivity
-                      .map((w) => ChartPoint(
-                            label: w.weekStart,
-                            value: w.totalVolumeKg,
-                          ))
-                      .toList(),
-                ),
-                const SizedBox(height: 12),
-                _buildPRSection(evo.personalRecords),
-                const SizedBox(height: 16),
-                _buildAssessmentsHistory(context, evo.assessments, isStudent),
-              ],
+              ),
             ),
           );
         },
@@ -225,7 +235,11 @@ class _StudentEvolutionScreenState
     );
   }
 
-  Widget _buildSummaryCards(StudentEvolutionSummary summary) {
+  Widget _buildSummaryCards(
+    BuildContext context,
+    StudentEvolutionSummary summary,
+  ) {
+    final colors = context.fitColors;
     final weightText = summary.latestWeightKg != null
         ? '${summary.latestWeightKg!.toStringAsFixed(1)} kg'
         : '--';
@@ -247,14 +261,14 @@ class _StudentEvolutionScreenState
           value: weightText,
           subtitle: deltaText,
           icon: Icons.monitor_weight_outlined,
-          color: Colors.blue,
+          color: colors.accentText,
         ),
         _StatTile(
           label: 'IMC (Informativo)',
           value: bmiText,
           subtitle: 'Gordura: $fatText',
           icon: Icons.calculate_outlined,
-          color: Colors.deepPurple,
+          color: colors.info,
         ),
         _StatTile(
           label: 'Treinos (8 sem.)',
@@ -262,33 +276,34 @@ class _StudentEvolutionScreenState
           subtitle:
               '${summary.totalVolumeLast8Weeks.toStringAsFixed(0)} kg totais',
           icon: Icons.fitness_center,
-          color: Colors.teal,
+          color: colors.success,
         ),
       ],
     );
   }
 
-  Widget _buildPRSection(List<ExercisePR> prs) {
+  Widget _buildPRSection(BuildContext context, List<ExercisePR> prs) {
+    final colors = context.fitColors;
+
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE4E9EF)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Recordes Pessoais (PRs) e Progressão de Cargas',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: colors.textPrimary,
+              ),
             ),
             const SizedBox(height: 10),
             if (prs.isEmpty)
-              const Text(
+              Text(
                 'Conclua sessões de treino com cargas registradas para calcular seus PRs.',
-                style: TextStyle(color: Colors.black54),
+                style: TextStyle(color: colors.textSecondary),
               )
             else
               ...prs.map(
@@ -296,8 +311,7 @@ class _StudentEvolutionScreenState
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(
                     children: [
-                      const Icon(Icons.emoji_events_outlined,
-                          color: Colors.amber),
+                      Icon(Icons.emoji_events_outlined, color: colors.warning),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -305,14 +319,16 @@ class _StudentEvolutionScreenState
                           children: [
                             Text(
                               pr.exerciseName,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w600),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: colors.textPrimary,
+                              ),
                             ),
                             Text(
                               'Máximo: ${pr.maxLoadKg.toStringAsFixed(1)} kg × ${pr.repsAtMaxLoad} reps • Maior série: ${pr.maxSetVolumeKg.toStringAsFixed(0)} kg',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: Colors.black54,
+                                color: colors.textSecondary,
                               ),
                             ),
                           ],
@@ -333,108 +349,115 @@ class _StudentEvolutionScreenState
     List<AssessmentItem> assessments,
     bool isStudent,
   ) {
+    final colors = context.fitColors;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Histórico de Avaliações Físicas',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+            color: colors.textPrimary,
+          ),
         ),
         const SizedBox(height: 8),
         if (assessments.isEmpty)
-          const Card(
-            elevation: 0,
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16),
               child: Text(
                 'Nenhuma avaliação registrada ainda. Utilize o botão "Nova Avaliação" para registrar apenas as medidas desejadas.',
-                style: TextStyle(color: Colors.black54),
+                style: TextStyle(color: colors.textSecondary),
               ),
             ),
           )
         else
           ...assessments.map(
-            (a) => Card(
-              elevation: 0,
-              margin: const EdgeInsets.only(bottom: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: Color(0xFFE4E9EF)),
-              ),
-              child: ExpansionTile(
-                title: Text(
-                  '${a.assessedOn} — ${_methodLabels[a.method] ?? a.method}',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  [
-                    if (a.weightKg != null)
-                      'Peso: ${a.weightKg!.toStringAsFixed(1)} kg',
-                    if (a.bmi != null) 'IMC: ${a.bmi!.toStringAsFixed(1)}',
-                    if (a.bodyFatPct != null)
-                      'Gordura: ${a.bodyFatPct!.toStringAsFixed(1)}%',
-                    if (a.measurements.isNotEmpty)
-                      '${a.measurements.length} medida(s)',
-                  ].join(' • '),
-                ),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (a.heightCm != null)
-                          Text('Altura: ${a.heightCm!.toStringAsFixed(1)} cm'),
-                        if (a.leanMassKg != null)
-                          Text(
-                              'Massa magra: ${a.leanMassKg!.toStringAsFixed(1)} kg'),
-                        if (a.measurements.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: a.measurements
-                                .map((m) => Chip(
-                                      label: Text(
-                                        '${m.labelPT.isNotEmpty ? m.labelPT : m.site}: ${m.valueCm.toStringAsFixed(1)} cm',
-                                      ),
-                                    ))
-                                .toList(),
-                          ),
-                        ],
-                        if (a.notes.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            'Observações: ${a.notes}',
-                            style: const TextStyle(color: Colors.black87),
-                          ),
-                        ],
-                        if (!isStudent) ...[
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton.icon(
-                              onPressed: () async {
-                                await ref
-                                    .read(assessmentServiceProvider)
-                                    .deleteAssessment(a.id);
-                                ref.invalidate(studentEvolutionProvider(
-                                    _effectiveStudentId));
-                                ref.invalidate(trainerDashboardProvider);
-                              },
-                              icon: const Icon(Icons.delete_outline,
-                                  color: Colors.red),
-                              label: const Text(
-                                'Excluir avaliação',
-                                style: TextStyle(color: Colors.red),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
+            (a) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Card(
+                child: ExpansionTile(
+                  title: Text(
+                    '${a.assessedOn} — ${_methodLabels[a.method] ?? a.method}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: colors.textPrimary,
                     ),
                   ),
-                ],
+                  subtitle: Text(
+                    [
+                      if (a.weightKg != null)
+                        'Peso: ${a.weightKg!.toStringAsFixed(1)} kg',
+                      if (a.bmi != null) 'IMC: ${a.bmi!.toStringAsFixed(1)}',
+                      if (a.bodyFatPct != null)
+                        'Gordura: ${a.bodyFatPct!.toStringAsFixed(1)}%',
+                      if (a.measurements.isNotEmpty)
+                        '${a.measurements.length} medida(s)',
+                    ].join(' • '),
+                    style: TextStyle(color: colors.textSecondary),
+                  ),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (a.heightCm != null)
+                            Text(
+                                'Altura: ${a.heightCm!.toStringAsFixed(1)} cm'),
+                          if (a.leanMassKg != null)
+                            Text(
+                                'Massa magra: ${a.leanMassKg!.toStringAsFixed(1)} kg'),
+                          if (a.measurements.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: a.measurements
+                                  .map((m) => Chip(
+                                        label: Text(
+                                          '${m.labelPT.isNotEmpty ? m.labelPT : m.site}: ${m.valueCm.toStringAsFixed(1)} cm',
+                                        ),
+                                      ))
+                                  .toList(),
+                            ),
+                          ],
+                          if (a.notes.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'Observações: ${a.notes}',
+                              style: TextStyle(color: colors.textPrimary),
+                            ),
+                          ],
+                          if (!isStudent) ...[
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                onPressed: () async {
+                                  await ref
+                                      .read(assessmentServiceProvider)
+                                      .deleteAssessment(a.id);
+                                  ref.invalidate(studentEvolutionProvider(
+                                      _effectiveStudentId));
+                                  ref.invalidate(trainerDashboardProvider);
+                                },
+                                icon: Icon(Icons.delete_outline,
+                                    color: colors.danger),
+                                label: Text(
+                                  'Excluir avaliação',
+                                  style: TextStyle(color: colors.danger),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -511,7 +534,6 @@ class _QuickWeightDialogState extends State<_QuickWeightDialog> {
         decoration: const InputDecoration(
           labelText: 'Peso (kg)',
           hintText: 'Ex.: 78.4',
-          border: OutlineInputBorder(),
         ),
       ),
       actions: [
@@ -597,6 +619,8 @@ class _AssessmentFormDialogState extends State<_AssessmentFormDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.fitColors;
+
     return AlertDialog(
       title: const Text('Nova Avaliação Física (Campos Opcionais)'),
       content: SizedBox(
@@ -606,16 +630,15 @@ class _AssessmentFormDialogState extends State<_AssessmentFormDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Preencha apenas as métricas disponíveis nesta avaliação.',
-                style: TextStyle(fontSize: 12, color: Colors.black54),
+                style: TextStyle(fontSize: 12, color: colors.textSecondary),
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 initialValue: _method,
                 decoration: const InputDecoration(
                   labelText: 'Método',
-                  border: OutlineInputBorder(),
                 ),
                 items: _methodLabels.entries
                     .map((e) => DropdownMenuItem(
@@ -638,7 +661,6 @@ class _AssessmentFormDialogState extends State<_AssessmentFormDialog> {
                           const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(
                         labelText: 'Peso (kg)',
-                        border: OutlineInputBorder(),
                       ),
                     ),
                   ),
@@ -651,7 +673,6 @@ class _AssessmentFormDialogState extends State<_AssessmentFormDialog> {
                           const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(
                         labelText: 'Altura (cm)',
-                        border: OutlineInputBorder(),
                       ),
                     ),
                   ),
@@ -668,7 +689,6 @@ class _AssessmentFormDialogState extends State<_AssessmentFormDialog> {
                           const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(
                         labelText: '% Gordura',
-                        border: OutlineInputBorder(),
                       ),
                     ),
                   ),
@@ -681,7 +701,6 @@ class _AssessmentFormDialogState extends State<_AssessmentFormDialog> {
                           const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(
                         labelText: 'Massa Magra (kg)',
-                        border: OutlineInputBorder(),
                       ),
                     ),
                   ),
@@ -702,8 +721,8 @@ class _AssessmentFormDialogState extends State<_AssessmentFormDialog> {
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     decoration: InputDecoration(
-                      labelText: _measurementSiteLabels[entry.key] ?? entry.key,
-                      border: const OutlineInputBorder(),
+                      labelText:
+                          _measurementSiteLabels[entry.key] ?? entry.key,
                       isDense: true,
                     ),
                   ),
@@ -714,7 +733,6 @@ class _AssessmentFormDialogState extends State<_AssessmentFormDialog> {
                 controller: _notesCtrl,
                 decoration: const InputDecoration(
                   labelText: 'Observações (criptografadas)',
-                  border: OutlineInputBorder(),
                 ),
                 maxLines: 2,
               ),
@@ -722,7 +740,7 @@ class _AssessmentFormDialogState extends State<_AssessmentFormDialog> {
                 const SizedBox(height: 8),
                 Text(
                   _errorMsg!,
-                  style: const TextStyle(color: Colors.red, fontSize: 12),
+                  style: TextStyle(color: colors.danger, fontSize: 12),
                 ),
               ],
             ],
@@ -748,7 +766,11 @@ class _AssessmentFormDialogState extends State<_AssessmentFormDialog> {
                 meas.add(BodyMeasurementItem(site: entry.key, valueCm: v));
               }
             }
-            if (w == null && h == null && bf == null && lm == null && meas.isEmpty) {
+            if (w == null &&
+                h == null &&
+                bf == null &&
+                lm == null &&
+                meas.isEmpty) {
               setState(() {
                 _errorMsg = 'Informe ao menos uma métrica ou medida corporal.';
               });
@@ -797,14 +819,11 @@ class _StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.fitColors;
+
     return SizedBox(
-      width: 175,
+      width: 185,
       child: Card(
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: const BorderSide(color: Color(0xFFE4E9EF)),
-        ),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -817,8 +836,10 @@ class _StatTile extends StatelessWidget {
                   Expanded(
                     child: Text(
                       label,
-                      style:
-                          const TextStyle(fontSize: 12, color: Colors.black54),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.textSecondary,
+                      ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -827,13 +848,16 @@ class _StatTile extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 value,
-                style:
-                    const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: colors.textPrimary,
+                ),
               ),
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: const TextStyle(fontSize: 11, color: Colors.black54),
+                style: TextStyle(fontSize: 11, color: colors.textSecondary),
               ),
             ],
           ),

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/fit_brother_shells.dart';
 import 'workout_media_dialog.dart';
 import 'workouts_provider.dart';
 
@@ -12,25 +15,28 @@ class PlanDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detailAsync = ref.watch(planDetailsProvider(planId));
+    final colors = context.fitColors;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Detalhes do Plano')),
+      appBar: AppBar(
+        title: const Text('Detalhes do Plano'),
+        actions: const [ThemeModeToggleButton()],
+      ),
       body: detailAsync.when(
-        loading: () =>
-            const Center(child: CircularProgressIndicator(color: Colors.blue)),
+        loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
+              Icon(
                 Icons.error_outline,
                 size: 48,
-                color: Colors.redAccent,
+                color: colors.danger,
               ),
               const SizedBox(height: 16),
               Text(
                 'Erro ao carregar detalhes: $err',
-                style: const TextStyle(color: Colors.redAccent),
+                style: TextStyle(color: colors.danger),
               ),
               const SizedBox(height: 16),
               ElevatedButton(
@@ -43,106 +49,104 @@ class PlanDetailScreen extends ConsumerWidget {
         data: (details) {
           final plan = details.plan;
           final sessions = details.sessions;
+          final statusColor = plan.isActive ? colors.success : colors.danger;
 
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(planDetailsProvider(planId)),
-            child: ListView(
-              padding: const EdgeInsets.all(16.0),
-              children: [
-                // Plan Info Card
-                Card(
-                  elevation: 2,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          plan.title,
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          plan.description,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            color: Colors.grey,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 920),
+                child: ListView(
+                  padding: const EdgeInsets.all(16.0),
+                  children: [
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
+                            Text(
+                              plan.title,
+                              style: TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.bold,
+                                color: colors.textPrimary,
                               ),
-                              decoration: BoxDecoration(
-                                color: plan.isActive
-                                    ? Colors.green.withValues(alpha: 0.1)
-                                    : Colors.red.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(16),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              plan.description,
+                              style: TextStyle(
+                                fontSize: 16,
+                                color: colors.textSecondary,
                               ),
-                              child: Text(
-                                plan.isActive ? 'Ativo' : 'Inativo',
-                                style: TextStyle(
-                                  color: plan.isActive
-                                      ? Colors.green
-                                      : Colors.red,
-                                  fontWeight: FontWeight.bold,
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: statusColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: statusColor.withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    plan.isActive ? 'Ativo' : 'Inativo',
+                                    style: TextStyle(
+                                      color: statusColor,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                              ],
                             ),
                           ],
                         ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Sessões de Treino',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () {
+                            context.push('/workouts/$planId/sessions/create');
+                          },
+                          icon: const Icon(Icons.add),
+                          label: const Text('Nova Sessão'),
+                        ),
                       ],
                     ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Sessions Header
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Sessões de Treino',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () {
-                        context.push('/workouts/$planId/sessions/create');
-                      },
-                      icon: const Icon(Icons.add),
-                      label: const Text('Nova Sessão'),
-                    ),
+                    const SizedBox(height: 16),
+                    if (sessions.isEmpty)
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(32.0),
+                          child: Text(
+                            'Nenhuma sessão cadastrada neste plano.',
+                            style: TextStyle(color: colors.textSecondary),
+                          ),
+                        ),
+                      )
+                    else
+                      ...sessions.map((s) => _buildSessionCard(context, ref, s)),
                   ],
                 ),
-                const SizedBox(height: 16),
-
-                // Sessions List
-                if (sessions.isEmpty)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(32.0),
-                      child: Text(
-                        'Nenhuma sessão cadastrada neste plano.',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    ),
-                  )
-                else
-                  ...sessions.map((s) => _buildSessionCard(context, ref, s)),
-              ],
+              ),
             ),
           );
         },
@@ -155,6 +159,7 @@ class PlanDetailScreen extends ConsumerWidget {
     WidgetRef ref,
     SessionDetails session,
   ) {
+    final colors = context.fitColors;
     const days = [
       'Domingo',
       'Segunda-feira',
@@ -168,97 +173,98 @@ class PlanDetailScreen extends ConsumerWidget {
         ? days[session.dayOfWeek]
         : 'Dia Livre';
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          initiallyExpanded: true,
-          title: Text(
-            '${session.title} - $dayStr',
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-          subtitle: session.notes.isNotEmpty
-              ? Text(
-                  session.notes,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Card(
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            initiallyExpanded: true,
+            title: Text(
+              '${session.title} - $dayStr',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: session.notes.isNotEmpty
+                ? Text(
+                    session.notes,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: colors.textSecondary),
+                  )
+                : null,
+            children: [
+              const Divider(),
+              if (session.exercises.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Text(
+                    'Nenhum exercício cadastrado.',
+                    style: TextStyle(color: colors.textSecondary),
+                  ),
                 )
-              : null,
-          children: [
-            const Divider(),
-            if (session.exercises.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16.0),
-                child: Text(
-                  'Nenhum exercício cadastrado.',
-                  style: TextStyle(color: Colors.grey),
-                ),
-              )
-            else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: session.exercises.length,
-                separatorBuilder: (_, index) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final ex = session.exercises[index];
-                  final canPlayMedia = ex.hasVideo ||
-                      (ex.catalogExerciseId != null &&
-                          ex.catalogExerciseId!.isNotEmpty) ||
-                      ex.videoUrl.isNotEmpty;
-                  return ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: Colors.blue.withValues(alpha: 0.1),
-                      child: Text(
-                        '${index + 1}',
-                        style: const TextStyle(
-                          color: Colors.blue,
-                          fontWeight: FontWeight.bold,
+              else
+                ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: session.exercises.length,
+                  separatorBuilder: (_, index) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final ex = session.exercises[index];
+                    final canPlayMedia = ex.hasVideo ||
+                        (ex.catalogExerciseId != null &&
+                            ex.catalogExerciseId!.isNotEmpty) ||
+                        ex.videoUrl.isNotEmpty;
+                    return ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: colors.accent,
+                        foregroundColor: colors.onAccent,
+                        child: Text(
+                          '${index + 1}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
-                    ),
-                    title: Text(
-                      ex.name,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    subtitle: Text(
-                      '${ex.sets} séries x ${ex.reps} rep. • ${ex.restSeconds}s recup.',
-                    ),
-                    trailing: canPlayMedia
-                        ? IconButton(
-                            icon: const Icon(
-                              Icons.play_circle_fill,
-                              color: Colors.blue,
-                            ),
-                            tooltip: 'Ver demonstração',
-                            onPressed: () => showExerciseMediaDialog(
-                              context: context,
-                              ref: ref,
-                              exerciseName: ex.name,
-                              legacyExerciseId: ex.id,
-                              catalogExerciseId: ex.catalogExerciseId,
-                              fallbackVideoUrl: ex.videoUrl,
-                            ),
-                          )
-                        : null,
-                  );
-                },
+                      title: Text(
+                        ex.name,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text(
+                        '${ex.sets} séries x ${ex.reps} rep. • ${ex.restSeconds}s recup.',
+                        style: TextStyle(color: colors.textSecondary),
+                      ),
+                      trailing: canPlayMedia
+                          ? IconButton(
+                              icon: Icon(
+                                Icons.play_circle_fill,
+                                color: colors.accentText,
+                              ),
+                              tooltip: 'Ver demonstração',
+                              onPressed: () => showExerciseMediaDialog(
+                                context: context,
+                                ref: ref,
+                                exerciseName: ex.name,
+                                legacyExerciseId: ex.id,
+                                catalogExerciseId: ex.catalogExerciseId,
+                                fallbackVideoUrl: ex.videoUrl,
+                              ),
+                            )
+                          : null,
+                    );
+                  },
+                ),
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: TextButton.icon(
+                  onPressed: () {
+                    context.push(
+                      '/workouts/$planId/sessions/${session.id}/exercises/create',
+                    );
+                  },
+                  icon: const Icon(Icons.add_circle_outline),
+                  label: const Text('Adicionar Exercício'),
+                ),
               ),
-            Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: TextButton.icon(
-                onPressed: () {
-                  context.push(
-                    '/workouts/$planId/sessions/${session.id}/exercises/create',
-                  );
-                },
-                icon: const Icon(Icons.add_circle_outline),
-                label: const Text('Adicionar Exercício'),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

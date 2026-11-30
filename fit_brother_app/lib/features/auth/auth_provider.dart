@@ -5,6 +5,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../core/api/dio_client.dart';
 import '../../core/api/token_storage.dart';
+import '../../core/api/web_cookie_stub.dart'
+    if (dart.library.js_interop) '../../core/api/web_cookie_web.dart';
 
 final secureStorageProvider = Provider<FlutterSecureStorage>((ref) {
   return const FlutterSecureStorage();
@@ -191,6 +193,7 @@ class AuthNotifier extends Notifier<AuthState> {
     await _storage.delete(key: 'access_token');
     await _storage.delete(key: 'refresh_token');
     await _storage.delete(key: 'user_role');
+    clearServiceWorkerCaches();
     state = const AuthState();
   }
 
@@ -198,10 +201,12 @@ class AuthNotifier extends Notifier<AuthState> {
     await _storage.delete(key: 'access_token');
     await _storage.delete(key: 'refresh_token');
     await _storage.delete(key: 'user_role');
+    clearServiceWorkerCaches();
     state = const AuthState();
   }
 
   void expireSession() {
+    clearServiceWorkerCaches();
     state = const AuthState();
   }
 }

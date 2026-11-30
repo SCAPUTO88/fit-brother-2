@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/fit_brother_shells.dart';
 import '../auth/auth_provider.dart';
 import 'catalog_provider.dart';
 
@@ -43,9 +45,19 @@ class _ExerciseDetailScreenState extends ConsumerState<ExerciseDetailScreen> {
   }
 
   Future<void> _pickAndUploadMedia() async {
+    final colors = context.fitColors;
     final result = await FilePicker.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['mp4', 'webm', 'mov', 'jpg', 'jpeg', 'png', 'webp', 'gif'],
+      allowedExtensions: [
+        'mp4',
+        'webm',
+        'mov',
+        'jpg',
+        'jpeg',
+        'png',
+        'webp',
+        'gif'
+      ],
       withData: true,
     );
     if (result == null || result.files.single.bytes == null) return;
@@ -76,16 +88,25 @@ class _ExerciseDetailScreenState extends ConsumerState<ExerciseDetailScreen> {
       ref.invalidate(catalogDetailProvider(widget.exerciseId));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Mídia enviada e confirmada com sucesso!'),
-            backgroundColor: Colors.green,
+          SnackBar(
+            content: Text(
+              'Mídia enviada e confirmada com sucesso!',
+              style: TextStyle(color: colors.onStatus),
+            ),
+            backgroundColor: colors.success,
           ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Falha ao enviar mídia: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(
+              'Falha ao enviar mídia: $e',
+              style: TextStyle(color: colors.onStatus),
+            ),
+            backgroundColor: colors.danger,
+          ),
         );
       }
     } finally {
@@ -113,6 +134,7 @@ class _ExerciseDetailScreenState extends ConsumerState<ExerciseDetailScreen> {
   }
 
   Future<void> _confirmDelete() async {
+    final colors = context.fitColors;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -126,7 +148,10 @@ class _ExerciseDetailScreenState extends ConsumerState<ExerciseDetailScreen> {
             child: const Text('Cancelar'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colors.danger,
+              foregroundColor: colors.onStatus,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Remover'),
           ),
@@ -136,7 +161,9 @@ class _ExerciseDetailScreenState extends ConsumerState<ExerciseDetailScreen> {
     if (ok != true) return;
 
     try {
-      await ref.read(catalogServiceProvider).deleteCustomExercise(widget.exerciseId);
+      await ref
+          .read(catalogServiceProvider)
+          .deleteCustomExercise(widget.exerciseId);
       ref.invalidate(catalogSearchProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -155,28 +182,29 @@ class _ExerciseDetailScreenState extends ConsumerState<ExerciseDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isTrainer = ref.watch(authProvider.select((s) => s.role)) == 'TRAINER';
+    final isTrainer =
+        ref.watch(authProvider.select((s) => s.role)) == 'TRAINER';
     final detailAsync = ref.watch(catalogDetailProvider(widget.exerciseId));
+    final colors = context.fitColors;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
       appBar: AppBar(
         title: const Text('Detalhes do Exercício'),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 1,
-        actions: detailAsync.maybeWhen(
-          data: (detail) => isTrainer && detail.summary.isCustom
-              ? [
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.red),
-                    tooltip: 'Remover exercício customizado',
-                    onPressed: _confirmDelete,
-                  ),
-                ]
-              : null,
-          orElse: () => null,
-        ),
+        actions: [
+          ...?detailAsync.maybeWhen(
+            data: (detail) => isTrainer && detail.summary.isCustom
+                ? [
+                    IconButton(
+                      icon: Icon(Icons.delete_outline, color: colors.danger),
+                      tooltip: 'Remover exercício customizado',
+                      onPressed: _confirmDelete,
+                    ),
+                  ]
+                : null,
+            orElse: () => null,
+          ),
+          const ThemeModeToggleButton(),
+        ],
       ),
       body: detailAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -184,12 +212,17 @@ class _ExerciseDetailScreenState extends ConsumerState<ExerciseDetailScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.error_outline, color: Colors.red, size: 48),
+              Icon(Icons.error_outline, color: colors.danger, size: 48),
               const SizedBox(height: 12),
-              Text('Erro ao carregar detalhes:\n$err', textAlign: TextAlign.center),
+              Text(
+                'Erro ao carregar detalhes:\n$err',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colors.danger),
+              ),
               const SizedBox(height: 12),
               ElevatedButton(
-                onPressed: () => ref.invalidate(catalogDetailProvider(widget.exerciseId)),
+                onPressed: () =>
+                    ref.invalidate(catalogDetailProvider(widget.exerciseId)),
                 child: const Text('Tentar novamente'),
               ),
             ],
@@ -197,189 +230,212 @@ class _ExerciseDetailScreenState extends ConsumerState<ExerciseDetailScreen> {
         ),
         data: (detail) {
           final ex = detail.summary;
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Card(
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: Color(0xFFE4E9EF)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ex.namePT,
-                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                      ),
-                      if (ex.nameEN.isNotEmpty && ex.nameEN != ex.namePT)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            ex.nameEN,
-                            style: const TextStyle(color: Colors.black54),
-                          ),
-                        ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Chip(label: Text('Músculo: ${ex.primaryMusclePT}')),
-                          Chip(label: Text('Equipamento: ${ex.equipmentPT}')),
-                          Chip(label: Text('Categoria: ${ex.categoryPT}')),
-                          Chip(label: Text('Nível: ${ex.level}')),
+                          Text(
+                            ex.namePT,
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                          if (ex.nameEN.isNotEmpty && ex.nameEN != ex.namePT)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                ex.nameEN,
+                                style: TextStyle(color: colors.textSecondary),
+                              ),
+                            ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              Chip(
+                                  label: Text('Músculo: ${ex.primaryMusclePT}')),
+                              Chip(
+                                  label:
+                                      Text('Equipamento: ${ex.equipmentPT}')),
+                              Chip(
+                                  label:
+                                      Text('Categoria: ${ex.categoryPT}')),
+                              Chip(label: Text('Nível: ${ex.level}')),
+                            ],
+                          ),
+                          if (ex.secondaryMuscles.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              'Músculos secundários: ${ex.secondaryMuscles.join(', ')}',
+                              style: TextStyle(
+                                  fontSize: 13, color: colors.textSecondary),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Text(
+                            'Fonte / Licença: ${ex.licenseInfo}',
+                            style: TextStyle(
+                                fontSize: 12, color: colors.textSecondary),
+                          ),
                         ],
                       ),
-                      if (ex.secondaryMuscles.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          'Músculos secundários: ${ex.secondaryMuscles.join(', ')}',
-                          style: const TextStyle(fontSize: 13, color: Colors.black54),
-                        ),
-                      ],
-                      const SizedBox(height: 10),
-                      Text(
-                        'Fonte / Licença: ${ex.licenseInfo}',
-                        style: const TextStyle(fontSize: 12, color: Colors.black45),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Instruções de Execução (PT-BR)',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              if (detail.instructionsPT.isEmpty)
-                const Text(
-                  'Nenhuma instrução cadastrada.',
-                  style: TextStyle(color: Colors.black54),
-                )
-              else
-                ...detail.instructionsPT.asMap().entries.map(
-                      (entry) => Card(
-                        elevation: 0,
-                        margin: const EdgeInsets.only(bottom: 8),
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            radius: 14,
-                            backgroundColor: Colors.blue.shade50,
-                            child: Text(
-                              '${entry.key + 1}',
-                              style: const TextStyle(
-                                color: Colors.blue,
-                                fontWeight: FontWeight.bold,
+                  const SizedBox(height: 16),
+                  Text(
+                    'Instruções de Execução (PT-BR)',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (detail.instructionsPT.isEmpty)
+                    Text(
+                      'Nenhuma instrução cadastrada.',
+                      style: TextStyle(color: colors.textSecondary),
+                    )
+                  else
+                    ...detail.instructionsPT.asMap().entries.map(
+                          (entry) => Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Card(
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  radius: 14,
+                                  backgroundColor: colors.accent,
+                                  foregroundColor: colors.onAccent,
+                                  child: Text(
+                                    '${entry.key + 1}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                                title: Text(entry.value),
                               ),
                             ),
                           ),
-                          title: Text(entry.value),
+                        ),
+                  const SizedBox(height: 20),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      Text(
+                        'Mídias Demonstrativas',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: colors.textPrimary,
                         ),
                       ),
-                    ),
-              const SizedBox(height: 20),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  const Text(
-                    'Mídias Demonstrativas',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      if (isTrainer && ex.isCustom)
+                        ElevatedButton.icon(
+                          onPressed: _uploading ? null : _pickAndUploadMedia,
+                          icon: const Icon(Icons.upload_file),
+                          label: Text(
+                              _uploading ? 'Enviando...' : 'Adicionar Mídia'),
+                        ),
+                    ],
                   ),
-                  if (isTrainer && ex.isCustom)
-                    ElevatedButton.icon(
-                      onPressed: _uploading ? null : _pickAndUploadMedia,
-                      icon: const Icon(Icons.upload_file),
-                      label: Text(_uploading ? 'Enviando...' : 'Adicionar Mídia'),
-                    ),
+                  const SizedBox(height: 10),
+                  if (detail.media.isEmpty)
+                    Text(
+                      'Nenhuma mídia demonstrativa confirmada ainda.',
+                      style: TextStyle(color: colors.textSecondary),
+                    )
+                  else
+                    ...detail.media.map((m) => _buildMediaCard(context, m)),
                 ],
               ),
-              const SizedBox(height: 10),
-              if (detail.media.isEmpty)
-                const Text(
-                  'Nenhuma mídia demonstrativa confirmada ainda.',
-                  style: TextStyle(color: Colors.black54),
-                )
-              else
-                ...detail.media.map((m) => _buildMediaCard(m)),
-            ],
+            ),
           );
         },
       ),
     );
   }
 
-  Widget _buildMediaCard(CatalogMediaItem media) {
+  Widget _buildMediaCard(BuildContext context, CatalogMediaItem media) {
     final signedUrl = _signedUrls[media.id];
     final sizeKb = (media.sizeBytes / 1024).toStringAsFixed(1);
+    final colors = context.fitColors;
 
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: Color(0xFFE4E9EF)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  media.mediaType == 'VIDEO' ? Icons.videocam : Icons.image,
-                  color: Colors.blue,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    media.filename,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    media.mediaType == 'VIDEO' ? Icons.videocam : Icons.image,
+                    color: colors.accentText,
                   ),
-                ),
-                Text(
-                  '${media.mediaType} • $sizeKb KB',
-                  style: const TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (signedUrl == null)
-              OutlinedButton.icon(
-                onPressed: () => _loadSignedUrl(media),
-                icon: const Icon(Icons.visibility),
-                label: Text(
-                  media.mediaType == 'VIDEO' ? 'Carregar URL do Vídeo' : 'Visualizar Mídia',
-                ),
-              )
-            else if (media.mediaType == 'IMAGE' || media.mediaType == 'GIF')
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  signedUrl,
-                  height: 220,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => SelectableText(
-                    'URL assinada gerada: $signedUrl',
-                    style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      media.filename,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                   ),
-                ),
-              )
-            else
-              SelectableText(
-                'URL assinada de vídeo pronta (expira em minutos):\n$signedUrl',
-                style: const TextStyle(fontSize: 12, color: Colors.blue),
+                  Text(
+                    '${media.mediaType} • $sizeKb KB',
+                    style:
+                        TextStyle(fontSize: 12, color: colors.textSecondary),
+                  ),
+                ],
               ),
-          ],
+              const SizedBox(height: 8),
+              if (signedUrl == null)
+                OutlinedButton.icon(
+                  onPressed: () => _loadSignedUrl(media),
+                  icon: const Icon(Icons.visibility),
+                  label: Text(
+                    media.mediaType == 'VIDEO'
+                        ? 'Carregar URL do Vídeo'
+                        : 'Visualizar Mídia',
+                  ),
+                )
+              else if (media.mediaType == 'IMAGE' || media.mediaType == 'GIF')
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(
+                    signedUrl,
+                    height: 220,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => SelectableText(
+                      'URL assinada gerada: $signedUrl',
+                      style: TextStyle(fontSize: 12, color: colors.info),
+                    ),
+                  ),
+                )
+              else
+                SelectableText(
+                  'URL assinada de vídeo pronta (expira em minutos):\n$signedUrl',
+                  style: TextStyle(fontSize: 12, color: colors.accentText),
+                ),
+            ],
+          ),
         ),
       ),
     );
