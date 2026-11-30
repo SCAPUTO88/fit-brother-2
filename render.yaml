@@ -1,0 +1,73 @@
+# Render Blueprint — Ambiente de Homologação (Zero GCP / Free Tier)
+# Docs: docs/05-infrastructure/staging-setup.md
+# Nenhum segredo real deve ser versionado neste arquivo (use sync: false no painel Render).
+
+services:
+  - type: web
+    name: fit-brother-api-staging
+    runtime: docker
+    dockerfilePath: ./docker/Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    branch: develop
+    autoDeploy: false
+    healthCheckPath: /v1/health
+    envVars:
+      - key: APP_ENV
+        value: staging
+      - key: APP_PORT
+        value: "8080"
+      - key: JWT_ACCESS_TOKEN_TTL
+        value: 15m
+      - key: JWT_REFRESH_TOKEN_TTL
+        value: 168h
+      - key: VIDEO_SIGNED_URL_TTL_MINUTES
+        value: "5"
+      - key: AUTH_RATE_LIMIT_MAX
+        value: "20"
+      - key: AUTH_RATE_LIMIT_WINDOW
+        value: 1m
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_STARTTLS
+        value: "true"
+      - key: SMTP_FROM
+        value: no-reply@fitbrother.local
+      # --- Segredos e parâmetros por ambiente (preencher no painel do Render) ---
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+      - key: APP_FRONTEND_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: AES_KEY
+        sync: false
+      - key: CPF_HMAC_SECRET
+        sync: false
+      - key: PASSWORD_PEPPER
+        sync: false
+      - key: JWT_PRIVATE_KEY_PEM
+        sync: false
+      - key: JWT_PUBLIC_KEY_PEM
+        sync: false
+      # Storage R2 opcional em homologação (quando vazio, config.go usa StorageDriverDisabled)
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_PUBLIC_URL
+        sync: false
+      # SMTP transacional (ex.: Resend Free em homologação; vazio usa NoopMailer)
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
