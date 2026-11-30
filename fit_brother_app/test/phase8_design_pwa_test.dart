@@ -159,7 +159,11 @@ class _FakePhase8WorkoutBuilderService implements WorkoutBuilderService {
 
 class _FakePhase8CatalogService implements CatalogService {
   @override
-  Future<CatalogFiltersData> fetchFilters() async => const CatalogFiltersData();
+  Future<CatalogFiltersData> fetchFilters() async => const CatalogFiltersData(
+        muscleGroups: [],
+        equipments: [],
+        categories: [],
+      );
 
   @override
   Future<CatalogSearchResult> searchExercises(CatalogSearchQuery q) async =>
