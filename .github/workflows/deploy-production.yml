@@ -1,0 +1,125 @@
+name: Deploy Production (Release Gate)
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_frontend:
+        description: "Publicar Flutter Web em Produção no Cloudflare Pages"
+        type: boolean
+        default: true
+      confirm_backup_taken:
+        description: "Confirmo que o backup lógico pré-deploy foi executado e o Go/No-Go está assinado"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: "1.26.11"
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    name: Readiness Gate, Migrate & Deploy (Production)
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+      APP_ENV: production
+      APP_BASE_URL: ${{ secrets.PROD_API_BASE_URL }}
+      APP_FRONTEND_URL: ${{ secrets.PROD_FRONTEND_URL }}
+      CORS_ALLOWED_ORIGINS: ${{ secrets.PROD_CORS_ALLOWED_ORIGINS }}
+      AES_KEY: ${{ secrets.PROD_AES_KEY }}
+      CPF_HMAC_SECRET: ${{ secrets.PROD_CPF_HMAC_SECRET }}
+      PASSWORD_PEPPER: ${{ secrets.PROD_PASSWORD_PEPPER }}
+      JWT_PRIVATE_KEY_PEM: ${{ secrets.PROD_JWT_PRIVATE_KEY_PEM }}
+      JWT_PUBLIC_KEY_PEM: ${{ secrets.PROD_JWT_PUBLIC_KEY_PEM }}
+      R2_ACCOUNT_ID: ${{ secrets.PROD_R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.PROD_R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.PROD_R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.PROD_R2_BUCKET }}
+      R2_PUBLIC_URL: ${{ secrets.PROD_R2_PUBLIC_URL }}
+      SMTP_HOST: ${{ secrets.PROD_SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.PROD_SMTP_PORT }}
+      SMTP_USER: ${{ secrets.PROD_SMTP_USER }}
+      SMTP_PASS: ${{ secrets.PROD_SMTP_PASS }}
+      SMTP_FROM: ${{ secrets.PROD_SMTP_FROM }}
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.PROD_RENDER_DEPLOY_HOOK_URL }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_PAGES_PROJECT: ${{ secrets.PROD_CLOUDFLARE_PAGES_PROJECT }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Pre-Deploy Backup Confirmation
+        run: |
+          if [ "${{ inputs.confirm_backup_taken }}" != "true" ]; then
+            echo "❌ Bloqueado: confirme confirm_backup_taken=true após executar backup pré-deploy e assinar o Go/No-Go." >&2
+            exit 1
+          fi
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Validate Production Config Readiness
+        run: go run ./scripts/production_readiness.go
+
+      - name: Run Database Migrations (Up Only)
+        run: |
+          go run ./scripts/migrate.go up
+          go run ./scripts/migrate.go version
+
+      - name: Trigger Render Production Deploy Hook
+        if: env.RENDER_DEPLOY_HOOK_URL != ''
+        run: |
+          curl -fsSL -X POST "${RENDER_DEPLOY_HOOK_URL}" >/dev/null
+          echo "✅ Deploy hook de produção acionado."
+
+      - name: Setup Flutter (Pages Deploy)
+        if: inputs.deploy_frontend && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build Flutter Web (Production)
+        if: inputs.deploy_frontend && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        working-directory: fit_brother_app
+        run: |
+          BASE_API="${APP_BASE_URL%/}"
+          case "$BASE_API" in
+            */v1) API_DEFINE="${BASE_API}" ;;
+            *) API_DEFINE="${BASE_API}/v1" ;;
+          esac
+          flutter pub get
+          flutter build web --release --dart-define="API_BASE_URL=${API_DEFINE}"
+
+      - name: Publish to Cloudflare Pages (Production)
+        if: inputs.deploy_frontend && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy fit_brother_app/build/web --project-name=${{ env.CLOUDFLARE_PAGES_PROJECT || 'fit-brother-prod' }} --branch=main
+
+      - name: Smoke & Security Header Check (Production)
+        if: env.APP_BASE_URL != ''
+        run: |
+          chmod +x scripts/smoke_staging.sh
+          for attempt in $(seq 1 12); do
+            if API_BASE_URL="${APP_BASE_URL}" REQUIRE_HSTS=true ./scripts/smoke_staging.sh; then
+              exit 0
+            fi
+            echo "Tentativa ${attempt}/12 falhou; aguardando 10s..."
+            sleep 10
+          done
+          echo "❌ Smoke test de produção falhou." >&2
+          exit 1

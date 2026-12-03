@@ -122,11 +122,15 @@ func SecurityHeadersWithConfig(enableHSTS bool) gin.HandlerFunc {
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
 		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 
+		path := c.Request.URL.Path
+		if !strings.HasPrefix(path, "/v1/storage/local") {
+			c.Header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		}
+
 		if enableHSTS {
 			c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
 
-		path := c.Request.URL.Path
 		if strings.HasPrefix(path, "/v1/auth") ||
 			strings.HasPrefix(path, "/v1/privacy") ||
 			strings.HasPrefix(path, "/v1/admin") {

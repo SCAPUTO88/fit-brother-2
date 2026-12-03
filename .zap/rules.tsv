@@ -1,0 +1,5 @@
+# OWASP ZAP Rules Configuration for Fit Brother 2.0 API
+# Formato: <rule_id>\t<IGNORE|INFO|WARN|FAIL>\t<justificativa>
+# Nenhuma regra HIGH ou CRITICAL deve ser ignorada.
+10049	INFO	Storable and Cacheable Content (respostas JSON públicas como /v1/health; rotas /v1/auth, /v1/privacy e /v1/admin retornam Cache-Control: no-store)
+10096	INFO	Timestamp Disclosure (timestamps Unix/ISO fazem parte normal do contrato REST/JWT/métricas)
