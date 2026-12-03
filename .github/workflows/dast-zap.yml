@@ -1,0 +1,194 @@
+name: OWASP ZAP DAST
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "URL base opcional de homologação (ex.: https://fit-brother-api-staging.onrender.com). Vazio inicia instância efêmera no runner."
+        required: false
+        default: ""
+  push:
+    branches: [main, develop, "feat/**"]
+    paths:
+      - "internal/adapters/http/**"
+      - "cmd/api/**"
+      - "docs/02-architecture/openapi-dast.yaml"
+      - ".zap/**"
+      - ".github/workflows/dast-zap.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "internal/adapters/http/**"
+      - "cmd/api/**"
+      - "docs/02-architecture/openapi-dast.yaml"
+      - ".zap/**"
+      - ".github/workflows/dast-zap.yml"
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: "1.26.11"
+  ZAP_IMAGE: "ghcr.io/zaproxy/zaproxy:stable"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dast-zap:
+    name: OWASP ZAP API DAST (Postgres 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: fitbrother
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: fitbrother_dast
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        if: inputs.target_url == ''
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Prepare Database, Ephemeral Staging Keys & API Server
+        if: inputs.target_url == ''
+        run: |
+          mkdir -p /tmp/dast-secrets /tmp/dast-reports
+          openssl genrsa -out /tmp/dast-secrets/jwt.pem 2048
+          openssl rsa -in /tmp/dast-secrets/jwt.pem -pubout -out /tmp/dast-secrets/jwt.pub.pem
+
+          export DATABASE_URL="postgres://fitbrother:secret@localhost:5432/fitbrother_dast?sslmode=disable"
+          export APP_ENV="staging"
+          export APP_PORT="8080"
+          export APP_BASE_URL="http://127.0.0.1:8080"
+          export APP_FRONTEND_URL="https://app-staging.fitbrother.local"
+          export CORS_ALLOWED_ORIGINS="https://app-staging.fitbrother.local"
+          export AES_KEY="$(openssl rand -base64 32)"
+          export CPF_HMAC_SECRET="$(openssl rand -base64 32)"
+          export PASSWORD_PEPPER="$(openssl rand -base64 32)"
+          export JWT_PRIVATE_KEY_PATH="/tmp/dast-secrets/jwt.pem"
+          export JWT_PUBLIC_KEY_PATH="/tmp/dast-secrets/jwt.pub.pem"
+          export AUTH_RATE_LIMIT_MAX="1000"
+          export AUTH_RATE_LIMIT_WINDOW="1m"
+
+          go run ./scripts/migrate.go up
+          go build -o /tmp/dast-api ./cmd/api
+
+          nohup /tmp/dast-api > /tmp/dast-reports/api.log 2>&1 &
+          echo "$!" > /tmp/dast-api.pid
+
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/v1/health >/dev/null 2>&1; then
+              echo "✅ API DAST pronta em http://127.0.0.1:8080"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/dast-reports/api.log
+          exit 1
+
+      - name: Run Smoke & Security Header Check
+        run: |
+          TARGET="${{ inputs.target_url }}"
+          if [ -z "$TARGET" ]; then
+            TARGET="http://127.0.0.1:8080"
+          fi
+          chmod +x scripts/smoke_staging.sh
+          API_BASE_URL="$TARGET" REQUIRE_HSTS=true ./scripts/smoke_staging.sh
+
+      - name: Run OWASP ZAP API Scan
+        run: |
+          mkdir -p "${{ github.workspace }}/zap-reports"
+          chmod 777 "${{ github.workspace }}/zap-reports"
+          TARGET="${{ inputs.target_url }}"
+          SPEC_SRC="docs/02-architecture/openapi-dast.yaml"
+          cp "$SPEC_SRC" "${{ github.workspace }}/zap-reports/openapi-target.yaml"
+
+          if [ -n "$TARGET" ]; then
+            sed -i "s|http://127.0.0.1:8080|${TARGET%/}|g" "${{ github.workspace }}/zap-reports/openapi-target.yaml"
+          else
+            TARGET="http://127.0.0.1:8080"
+          fi
+
+          # Copia rules.tsv para o diretorio montado em /zap/wrk
+          cp .zap/rules.tsv "${{ github.workspace }}/zap-reports/rules.tsv"
+
+          set +e
+          docker run --rm --network host \
+            -v "${{ github.workspace }}/zap-reports:/zap/wrk:rw" \
+            "${ZAP_IMAGE}" \
+            zap-api-scan.py \
+              -t /zap/wrk/openapi-target.yaml \
+              -f openapi \
+              -c /zap/wrk/rules.tsv \
+              -J zap-report.json \
+              -r zap-report.html \
+              -w zap-report.md \
+              -I
+          ZAP_EXIT=$?
+          set -e
+
+          echo "ZAP exit code: $ZAP_EXIT"
+          if [ ! -f "${{ github.workspace }}/zap-reports/zap-report.json" ]; then
+            echo "❌ zap-report.json não gerado pelo OWASP ZAP." >&2
+            exit 1
+          fi
+
+      - name: Evaluate OWASP ZAP Findings (Fail on High/Medium)
+        run: |
+          python3 - << 'PY'
+          import json, sys
+          with open("zap-reports/zap-report.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          high_or_med = []
+          summary = {"3": 0, "2": 0, "1": 0, "0": 0}
+          for site in data.get("site", []):
+              for alert in site.get("alerts", []):
+                  rc = str(alert.get("riskcode", "0"))
+                  summary[rc] = summary.get(rc, 0) + 1
+                  name = alert.get("name", "unknown")
+                  plugin = alert.get("pluginid", "?")
+                  risk = alert.get("riskdesc", "?")
+                  count = alert.get("count", "0")
+                  print(f"- [{risk}] (plugin={plugin}, instances={count}) {name}")
+                  if rc in ("2", "3"):
+                      high_or_med.append((rc, plugin, name, risk))
+
+          print(f"\nResumo ZAP: High={summary.get('3',0)}, Medium={summary.get('2',0)}, Low={summary.get('1',0)}, Info={summary.get('0',0)}")
+          if high_or_med:
+              print("❌ Achados High/Medium detectados pelo OWASP ZAP:", high_or_med, file=sys.stderr)
+              sys.exit(1)
+          print("✅ Nenhum achado High/Critical ou Medium aberto no DAST.")
+          PY
+
+      - name: Stop Ephemeral API & Cleanup Keys
+        if: always() && inputs.target_url == ''
+        run: |
+          if [ -f /tmp/dast-api.pid ]; then
+            kill "$(cat /tmp/dast-api.pid)" || true
+          fi
+          rm -rf /tmp/dast-secrets
+
+      - name: Upload OWASP ZAP Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fit-brother-zap-dast-report
+          path: zap-reports/
+          retention-days: 14

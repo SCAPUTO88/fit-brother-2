@@ -148,6 +148,7 @@ func TestSecurityHeadersWithConfigAndRequireRole(t *testing.T) {
 	assert.Equal(t, http.StatusOK, wLogin.Code)
 	assert.Equal(t, "max-age=31536000; includeSubDomains", wLogin.Header().Get("Strict-Transport-Security"))
 	assert.Equal(t, "camera=(), microphone=(), geolocation=()", wLogin.Header().Get("Permissions-Policy"))
+	assert.Equal(t, "default-src 'none'; frame-ancestors 'none'", wLogin.Header().Get("Content-Security-Policy"))
 	assert.Equal(t, "no-store", wLogin.Header().Get("Cache-Control"))
 	assert.Equal(t, "no-cache", wLogin.Header().Get("Pragma"))
 
