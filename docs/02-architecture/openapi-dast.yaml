@@ -1,0 +1,135 @@
+openapi: 3.0.3
+info:
+  title: Fit Brother 2.0 API (DAST Surface)
+  version: "1.0.0"
+  description: Especificação OpenAPI para cobertura de endpoints no OWASP ZAP DAST.
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /v1/health/live:
+    get:
+      summary: Liveness probe
+      responses:
+        "200":
+          description: OK
+  /v1/health:
+    get:
+      summary: Readiness probe
+      responses:
+        "200":
+          description: Ready
+        "503":
+          description: Degraded
+  /v1/auth/login:
+    post:
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  example: dast-probe@synthetic.local
+                password:
+                  type: string
+                  example: DastProbe123!
+      responses:
+        "200":
+          description: Authenticated
+        "401":
+          description: Unauthorized
+  /v1/auth/refresh:
+    post:
+      summary: Refresh access token
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token:
+                  type: string
+                  example: invalid-token
+      responses:
+        "401":
+          description: Unauthorized
+  /v1/auth/logout:
+    post:
+      summary: Logout
+      responses:
+        "200":
+          description: Logged out
+  /v1/auth/password-reset/request:
+    post:
+      summary: Request password reset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  example: dast-probe@synthetic.local
+      responses:
+        "200":
+          description: Accepted
+  /v1/students:
+    get:
+      summary: List students (authenticated trainer)
+      responses:
+        "401":
+          description: Unauthorized
+  /v1/catalog/exercises:
+    get:
+      summary: Search exercise catalog
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+            example: supino
+      responses:
+        "401":
+          description: Unauthorized
+  /v1/workout-templates:
+    get:
+      summary: List workout templates
+      responses:
+        "401":
+          description: Unauthorized
+  /v1/student/today:
+    get:
+      summary: Student workout of the day
+      responses:
+        "401":
+          description: Unauthorized
+  /v1/evolution/me:
+    get:
+      summary: Student evolution summary
+      responses:
+        "401":
+          description: Unauthorized
+  /v1/dashboard/trainer:
+    get:
+      summary: Trainer dashboard KPIs
+      responses:
+        "401":
+          description: Unauthorized
+  /v1/privacy/export:
+    get:
+      summary: LGPD data export
+      responses:
+        "401":
+          description: Unauthorized
+  /v1/admin/metrics:
+    get:
+      summary: Runtime metrics (trainer)
+      responses:
+        "401":
+          description: Unauthorized

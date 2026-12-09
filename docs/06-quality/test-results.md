@@ -189,3 +189,25 @@ Este arquivo registra os resultados executados ao longo das fases.
   - Ferramentas `pg_dump` / `pg_restore` `16.16` alinhadas via `/usr/lib/postgresql/16/bin` contra `postgres:16-alpine`.
   - Migrations `001`–`011` aplicadas (`versão=11, dirty=false`) e guardrails de `scripts/migrate.go down` validados (saída `1` quando `APP_ENV=staging` e quando `--i-know-this-wipes-data` é omitido).
   - Backup custom cifrado com OpenSSL `AES-256-CBC` + `PBKDF2` (`102064` bytes, `.sha256` validado) restaurado em `fitbrother_restore_target` (`schema_version=11, users=2, students=1, exercise_catalog=32, workout_assignments=1, executed_workout_sessions=1, set_logs=1, physical_assessments=1`) com **`RTO_SECONDS=1`**.
+
+---
+
+## Fase 10 — Production Readiness (`feat/fase-10-production-readiness`, 2026-12-03)
+
+- **Ambiente de execução real:** GitHub Actions (`ubuntu-latest`) no repositório `SCAPUTO88/fit-brother-2` (PR `#10`, commit `be260f9`, workflow runs [`47049595576`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/47049595576) e [`47049595564`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/47049595564)).
+- **Resultados verificados na esteira CI (`6/6` jobs aprovados em [`47049595576`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/47049595576)):**
+  1. **`Lint (Go)` (`success`):** `golangci-lint` e `gofmt -l .` limpos.
+  2. **`Security Scan (Go)` (`success`):** `govulncheck` (`v1.2.0`) sem vulnerabilidades reportadas (`No vulnerabilities found.`).
+  3. **`DevSecOps (Secrets, SAST, SCA & SBOM)` (`success`):**
+     - `Gitleaks` (`8.30.1`): `no leaks found`.
+     - `Semgrep` (`1.186.0`): `0 findings` em `293` arquivos (`85` regras executadas).
+     - `OSV-Scanner` (`2.7.1`): limpo em Go e Dart/Flutter.
+     - `Trivy` (`v0.36.0`): `Clean (no security findings detected)` e SBOM CycloneDX publicado como artefato `fit-brother-sbom-cdx` (`9644` bytes).
+  4. **`Test (Go + Postgres)` (`success`):**
+     - `go test -v -race -count=1 ./internal/...` aprovado (`37.1%` total de statements, incluindo `TestValidateProductionReadinessPassesForValidConfig`, `TestValidateProductionReadinessFlagsCriticalBlockers`, `TestValidateProductionReadinessEmitsWarningsForOptionalServices` em `internal/infrastructure/config/readiness_test.go` e `TestSecurityHeadersWithConfigAndRequireRole` validando `Content-Security-Policy` em `internal/adapters/http/middleware/auth_middleware_test.go`).
+     - `go test -v -race -count=1 -timeout 3m -tags integration ./tests/integration/...` aprovado com PostgreSQL 16 (`TestHealthObservabilityAndStagingHardeningIntegration` em `13.69s` e `TestSecurityBaselinePostgresIntegration` em `93.57s`).
+  5. **`Flutter (Analyze, Test & Web Build)` (`success`):** `flutter analyze --no-fatal-infos` sem warnings/errors, `flutter test` (`21 tests passed`) e `flutter build web --release` (`✓ Built build/web`).
+  6. **`Build (Go & Docker)` (`success`):** compilação estática de `./cmd/api` e build da imagem `docker/Dockerfile`.
+- **Resultados verificados em `OWASP ZAP DAST` ([`47049595564`](https://github.com/SCAPUTO88/fit-brother-2/actions/runs/47049595564)):**
+  - Smoke & Security Headers (`scripts/smoke_staging.sh`): Liveness `200`, Readiness + Security Headers `200`, `/v1/admin/metrics` anônimo `401` + `Cache-Control: no-store`, e bloqueio de CORS para origem inválida aprovados.
+  - `OWASP ZAP API Scan` (`ghcr.io/zaproxy/zaproxy:stable`, `openapi-dast.yaml`, `266` URLs, `PASS: 119`): **`High=0, Medium=0, Low=1` (`90004` Cross-Origin-Resource-Policy, 4 ocorrências), `Info=4`**, artefato `fit-brother-zap-dast-report` (`38087` bytes).
